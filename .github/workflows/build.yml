@@ -2,10 +2,14 @@ name: Build INVICTUS (Android APK + Windows)
 # Every push to main: unit tests, then a signed Android APK and the Windows Setup + portable EXE,
 # all attached to one GitHub Release (newest = "Latest").
 on:
-  push: { branches: [main] }
+  push:
+    branches: [main]
   workflow_dispatch:
-permissions: { contents: write }
-concurrency: { group: build-${{ github.ref }}, cancel-in-progress: true }
+permissions:
+  contents: write
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
 env:
   VERSION: 0.2.${{ github.run_number }}
 jobs:
@@ -14,50 +18,78 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
-        with: { node-version: 22, cache: npm }
+        with:
+          node-version: 22
+          cache: npm
       - run: npm ci
-        env: { ELECTRON_SKIP_BINARY_DOWNLOAD: 1 }
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: 1
       - run: npm test
       - run: npm run typecheck
+
   release:
     needs: test
     runs-on: ubuntu-latest
     steps:
-      - env: { GH_TOKEN: '${{ github.token }}' }
-        run: gh release create "v${VERSION}" -R "${{ github.repository }}" --draft --target "${{ github.sha }}" --title "INVICTUS ${VERSION}" --notes "Android APK (TR/EN in-app), Windows Setup (per-user, no admin) and Windows portable EXE. Unsigned builds: Android → allow install from unknown sources; Windows SmartScreen → More info → Run anyway."
+      - name: Create draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "v${VERSION}" -R "${{ github.repository }}" --draft --target "${{ github.sha }}" \
+            --title "INVICTUS ${VERSION}" \
+            --notes "Android APK (TR/EN in-app), Windows Setup (per-user, no admin) and Windows portable EXE. Sideload builds - Android: allow installing from unknown sources. Windows SmartScreen: More info, then Run anyway."
+
   android:
     needs: release
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
-        with: { node-version: 22, cache: npm }
+        with:
+          node-version: 22
+          cache: npm
       - run: npm ci
-        env: { ELECTRON_SKIP_BINARY_DOWNLOAD: 1 }
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: 1
       - run: npm run build && npx cap sync android
       - uses: actions/setup-java@v4
-        with: { distribution: temurin, java-version: 21, cache: gradle }
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
       - uses: android-actions/setup-android@v3
-      - working-directory: android
+      - name: Gradle assembleRelease
+        working-directory: android
         run: chmod +x gradlew && ./gradlew assembleRelease --no-daemon --stacktrace
       - run: cp android/app/build/outputs/apk/release/app-release.apk "INVICTUS-${VERSION}.apk"
-      - env: { GH_TOKEN: '${{ github.token }}' }
+      - name: Upload APK
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: gh release upload "v${VERSION}" "INVICTUS-${VERSION}.apk" --clobber -R "${{ github.repository }}"
+
   windows:
     needs: release
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
-        with: { node-version: 22, cache: npm }
+        with:
+          node-version: 22
+          cache: npm
       - run: npm ci
-      - run: npm run build && npx electron-builder --win portable dir --x64 --publish never -c.extraMetadata.version=${VERSION} && node scripts/nsis.mjs
+      - name: Build Windows packages
+        run: npm run build && npx electron-builder --win portable dir --x64 --publish never -c.extraMetadata.version=${VERSION} && node scripts/nsis.mjs
       - run: cp release/INVICTUS-*-Setup.exe "INVICTUS-${VERSION}-Windows-Setup.exe" && cp release/*-portable.exe "INVICTUS-${VERSION}-Windows-portable.exe"
-      - env: { GH_TOKEN: '${{ github.token }}' }
+      - name: Upload Windows builds
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: gh release upload "v${VERSION}" INVICTUS-${VERSION}-Windows-*.exe --clobber -R "${{ github.repository }}"
+
   publish:
     needs: [android, windows]
     runs-on: ubuntu-latest
     steps:
-      - env: { GH_TOKEN: '${{ github.token }}' }
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: gh release edit "v${VERSION}" -R "${{ github.repository }}" --draft=false --latest
