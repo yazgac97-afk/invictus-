@@ -1,0 +1,8 @@
+{
+  "appId": "com.kumcap.invictus",
+  "appName": "INVICTUS",
+  "webDir": "dist",
+  "backgroundColor": "#0B1018",
+  "android": { "allowMixedContent": false, "webContentsDebuggingEnabled": false },
+  "plugins": { "Keyboard": { "resize": "native" }, "LocalNotifications": { "iconColor": "#6C9DDB" } }
+}

@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="116" fill="#0B1018"/>
+  <rect x="10" y="10" width="492" height="492" rx="106" fill="none" stroke="#263547" stroke-width="4"/>
+  <!-- the loop: an open circle, broken at the top -->
+  <path d="M 214 128 A 136 136 0 1 0 298 128" fill="none" stroke="#6C9DDB" stroke-width="30" stroke-linecap="round"/>
+  <!-- the step: rising through the gap and out of the loop -->
+  <path d="M 256 384 L 256 132" fill="none" stroke="#E9EEF5" stroke-width="34" stroke-linecap="round"/>
+  <circle cx="256" cy="72" r="22" fill="#55B8AC"/>
+</svg>
