@@ -41,7 +41,7 @@ export interface Experiment extends Base {
   confidenceBefore?: number; outcome?: 'occurred' | 'not' | 'unclear'; observed?: string; confidenceAfter?: number;
   alternatives?: string; lessons?: string; next?: string; valence?: 'negative' | 'positive' | 'neutral' | 'unclear'; resolvedAt?: number; actedDespite?: boolean;
 }
-export interface MissionLog extends Base { missionId: string; status: 'active' | 'done' | 'skipped' | 'replaced'; expected?: number; actual?: number; predicted?: string; happened?: string; actedDespite?: boolean; learned?: string; nextTime?: string; variant?: 'easy' | 'normal' | 'hard' }
+export interface MissionLog extends Base { missionId: string; status: 'active' | 'done' | 'partial' | 'skipped' | 'replaced'; expected?: number; actual?: number; predicted?: string; happened?: string; actedDespite?: boolean; learned?: string; nextTime?: string; variant?: 'easy' | 'normal' | 'hard' }
 export interface RumLog extends Base { text: string; kind?: string; useful?: number; solvable?: boolean; action?: string; redirect?: string; minutes?: number; topic?: string }
 export interface ActivityLog extends Base { activity: string; category: string; expected?: number; enjoyment?: number; mastery?: number; meaning?: number; energyDelta?: number; repeat?: number; planned?: boolean; done?: boolean }
 export interface Note extends Base { title: string; body: string; folder: string; tags: string[]; fav?: boolean; updated: number; daily?: string; insight?: boolean }
@@ -62,7 +62,7 @@ export interface ManualProposal { id: string; ts: number; section: string; text:
 export interface Settings {
   lang: Lang; theme: ThemeId; font: 'inter' | 'geist' | 'plex' | 'manrope'; fontSize: number; dayMode: DayMode;
   programStart: number | null; phaseOverride: number | null;
-  sidebarCollapsed: boolean; rightOpen: boolean; rightWidth: number; rightTab: string; dashOrder: string[]; dashHidden: string[];
+  sidebarCollapsed: boolean; rightOpen: boolean; rightWidth: number; rightTab: string; lastDark: ThemeId; dashOrder: string[]; dashHidden: string[];
   ai: { provider: ProviderId; model: string; endpoint: string; temperature: number | null; maxTokens: number; stream: boolean; webResearch: boolean; priceIn: number; priceOut: number; sttProvider: 'auto' | 'web' | 'openai' | 'gemini' | 'none' };
   context: { checkins: boolean; thoughts: boolean; journal: boolean; experiments: boolean; profile: boolean; values: boolean; exposures: boolean };
   voice: { keepRecordings: boolean; rate: number; analysis: boolean; handsFree: boolean };
@@ -113,7 +113,7 @@ export function defaultState(lang: Lang = 'tr'): State {
     v: SCHEMA_VERSION, createdAt: Date.now(),
     settings: {
       lang, theme: 'midnight', font: 'inter', fontSize: 15, dayMode: 'standard', programStart: null, phaseOverride: null,
-      sidebarCollapsed: false, rightOpen: true, rightWidth: 360, rightTab: 'ai', dashOrder: [], dashHidden: [],
+      sidebarCollapsed: false, rightOpen: false, rightWidth: 328, rightTab: 'ai', lastDark: 'midnight', dashOrder: [], dashHidden: [],
       ai: { provider: 'anthropic', model: '', endpoint: '', temperature: null, maxTokens: 1200, stream: true, webResearch: false, priceIn: 0, priceOut: 0, sttProvider: 'auto' },
       context: { checkins: true, thoughts: false, journal: false, experiments: true, profile: true, values: true, exposures: true },
       voice: { keepRecordings: false, rate: 1, analysis: false, handsFree: false },
@@ -140,6 +140,9 @@ export function migrate(raw: any): State {
   // Users upgrading from 0.1 already chose their setup — don't show first-run onboarding again.
   if (raw.settings && raw.settings.onboarded === undefined) out.settings.onboarded = true;
   for (const k of ['pinned', 'recent', 'focus'] as const) if (!Array.isArray(out.settings[k])) out.settings[k] = [];
+  // 0.3: helper panel width is now 280–420 px (was up to 640)
+  out.settings.rightWidth = Math.max(280, Math.min(420, Number(out.settings.rightWidth) || 328));
+  if (out.settings.theme !== 'light' && out.settings.theme !== 'contrast') out.settings.lastDark = out.settings.theme;
   for (const k of ['ai', 'context', 'voice', 'notif', 'privacy'] as const) out.settings[k] = { ...(d.settings as any)[k], ...((raw.settings || {})[k] || {}) };
   out.manual = { ...d.manual, ...(raw.manual || {}) };
   out.dayZero = { ...d.dayZero, ...(raw.dayZero || {}) };
@@ -211,8 +214,7 @@ export async function loadState(): Promise<BootStatus> {
       const nav = typeof navigator !== 'undefined' ? navigator.language || '' : '';
       state.settings.lang = nav.toLowerCase().startsWith('tr') || !nav ? 'tr' : 'en';
       state.exposureTasks = defaultState(state.settings.lang).exposureTasks;
-      // Side panel starts open only where there is room for it next to the content (desktop).
-      if (typeof window !== 'undefined') state.settings.rightOpen = window.innerWidth >= 1200;
+      // 0.3: the helper panel starts closed for new users; a layout the user saved/opened is kept.
     }
     if (state.settings.privacy.retentionDays) applyRetention(state, state.settings.privacy.retentionDays);
   } catch (e) {

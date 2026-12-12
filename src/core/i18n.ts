@@ -17,3 +17,6 @@ export function ago(ts: number, now = Date.now()): string {
   if (days < 30) return en ? `${days} days ago` : `${days} gün önce`;
   return fmtDate(ts);
 }
+
+/** Locale-aware search fold (Turkish İ/I/ı/i and diacritics): "İÇ" and "ic" match. */
+export const fold = (x: string) => x.toLocaleLowerCase('tr').replace(/i̇/g, 'i').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ı/g, 'i');

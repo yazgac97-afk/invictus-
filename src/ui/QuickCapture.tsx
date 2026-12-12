@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Plus, X } from 'lucide-react';
 import { S, update, uid, type CheckinKey } from '../core/store';
 import { t, tx } from '../core/i18n';
@@ -16,14 +16,13 @@ export function QuickCapture() {
   const [vals, setVals] = useState<Partial<Record<CheckinKey, number | null>>>({});
   const [text, setText] = useState('');
   const close = () => { setOpen(false); setText(''); };
-  const openWith = (tb: Tab) => {
-    const last = [...S().checkins].reverse()[0];
-    setVals(Object.fromEntries(QUICK.map((k) => [k, last?.values[k] ?? 50])));
-    setTab(tb); setOpen(true);
-  };
+  // Nothing is pre-accepted: sliders start empty; the last values are shown only as a hint.
+  const last = [...S().checkins].reverse().find((c) => !c.sim);
+  const openWith = (tb: Tab) => { setVals({}); setTab(tb); setOpen(true); };
+  useEffect(() => { if (!open) return; const h = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false); window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h); }, [open]);
   const saveMood = () => {
     const values = Object.fromEntries(Object.entries(vals).filter(([, v]) => v != null)) as Partial<Record<CheckinKey, number>>;
-    if (!Object.keys(values).length) return;
+    if (!Object.keys(values).length) { toast(t('Kaydetmek için en az bir değeri ayarla.', 'Set at least one value to save.')); return; }
     update((s) => { s.checkins.push({ id: uid(), ts: Date.now(), values }); });
     toast(t('Hızlı check-in kaydedildi', 'Quick check-in saved')); close();
   };
@@ -47,8 +46,9 @@ export function QuickCapture() {
             <div className="row between" style={{ marginBottom: 6 }}><h3 style={{ margin: 0 }}>{t('Hızlı kayıt', 'Quick log')}</h3><button className="iconbtn" onClick={close} aria-label={t('Kapat', 'Close')}><X size={18} /></button></div>
             <Tabs<Tab> tabs={[['mood', t('15 sn check-in', '15-sec check-in')], ['note', t('Not', 'Note')], ['thought', t('Düşünce', 'Thought')]]} value={tab} onChange={setTab} />
             {tab === 'mood' && <div className="col" style={{ gap: 0 }}>
-              {QUICK.map((k) => <Slider key={k} label={tx(CHECKIN_Q[k])} value={vals[k]} onChange={(v) => setVals({ ...vals, [k]: v })} lowLabel={k === 'anxiety' ? t('hiç', 'none') : t('düşük', 'low')} highLabel={k === 'anxiety' ? t('çok', 'very') : t('yüksek', 'high')} />)}
-              <div className="row" style={{ marginTop: 10 }}><Btn kind="pri" onClick={saveMood}>{t('Kaydet', 'Save')}</Btn><Btn kind="ghost" size="sm" onClick={() => { close(); go('/checkin'); }}>{t('Tam check-in (7 soru)', 'Full check-in (7 questions)')}</Btn></div>
+              {QUICK.map((k) => <div key={k}><Slider label={tx(CHECKIN_Q[k])} value={vals[k]} onChange={(v) => setVals({ ...vals, [k]: v })} lowLabel={k === 'anxiety' ? t('hiç', 'none') : t('düşük', 'low')} highLabel={k === 'anxiety' ? t('çok', 'very') : t('yüksek', 'high')} />{last?.values[k] != null && vals[k] == null && <button className="linkbtn small" onClick={() => setVals({ ...vals, [k]: last.values[k]! })}>{t('Son değeri öneri olarak kullan', 'Use last value as a suggestion')}: {last.values[k]}</button>}</div>)}
+              <p className="dim small" style={{ margin: '6px 0 0' }}>{t('Sadece ayarladığın değerler kaydedilir; boş bırakılanlar boş kalır.', 'Only the values you set are saved; empty ones stay empty.')}</p>
+              <div className="row" style={{ marginTop: 10 }}><Btn kind="pri" onClick={saveMood} disabled={!Object.values(vals).some((v) => v != null)}>{t('Check-in\'i kaydet', 'Save check-in')}</Btn><Btn kind="ghost" size="sm" onClick={() => { close(); go('/checkin'); }}>{t('Tam check-in (7 soru)', 'Full check-in (7 questions)')}</Btn></div>
             </div>}
             {tab !== 'mood' && <div className="col">
               <textarea autoFocus rows={4} value={text} onChange={(e) => setText(e.target.value)}

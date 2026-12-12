@@ -8,23 +8,9 @@ import { PROFILE_AREAS } from '../content/misc';
 import { ref } from '../content/references';
 import { ask, aiReady, extractJSON, AIError } from '../core/ai';
 import { Btn, Card, Chip, Note, Slider, Tabs, crisisCheck, openCrisis, toast } from '../ui/kit';
+import { ConceptExplorer } from '../ui/ConceptGraph';
 
 const GROUP_COLOR: Record<Concept['group'], string> = { fear: 'var(--bad)', cognition: 'var(--acc)', behaviour: 'var(--warn)', self: 'var(--violet)', acceptance: 'var(--teal)', connection: 'var(--tx2)', wellbeing: 'var(--teal)' };
-
-function layout(ids: string[], edges: [string, string][], w: number, h: number) {
-  const pos: Record<string, { x: number; y: number }> = {};
-  ids.forEach((id, i) => { const a = (i / ids.length) * Math.PI * 2; pos[id] = { x: w / 2 + Math.cos(a) * w * 0.38, y: h / 2 + Math.sin(a) * h * 0.38 }; });
-  for (let it = 0; it < 220; it++) {
-    const f: Record<string, { x: number; y: number }> = Object.fromEntries(ids.map((id) => [id, { x: 0, y: 0 }]));
-    for (let i = 0; i < ids.length; i++) for (let j = i + 1; j < ids.length; j++) {
-      const a = pos[ids[i]], b = pos[ids[j]]; const dx = a.x - b.x, dy = a.y - b.y; const d2 = Math.max(80, dx * dx + dy * dy); const k = 2600 / d2;
-      f[ids[i]].x += dx * k / 10; f[ids[i]].y += dy * k / 10; f[ids[j]].x -= dx * k / 10; f[ids[j]].y -= dy * k / 10;
-    }
-    for (const [a, b] of edges) { if (!pos[a] || !pos[b]) continue; const dx = pos[b].x - pos[a].x, dy = pos[b].y - pos[a].y; f[a].x += dx * 0.012; f[a].y += dy * 0.012; f[b].x -= dx * 0.012; f[b].y -= dy * 0.012; }
-    for (const id of ids) { pos[id].x = Math.max(60, Math.min(w - 60, pos[id].x + f[id].x)); pos[id].y = Math.max(30, Math.min(h - 30, pos[id].y + f[id].y)); }
-  }
-  return pos;
-}
 
 export default function KnowledgeMap() {
   const s = useStore();
@@ -35,8 +21,8 @@ export default function KnowledgeMap() {
     <div className="wrap">
       <h1>{t('Bilgi haritası ve kişisel profil', 'Knowledge map & personal profile')}</h1>
       <p className="muted">{t('Kavramlar arası bağlantılar ve kendi beyanlarından oluşan, değiştirilebilir bir çalışma profili. Bunlar klinik teşhis değil, üzerinde çalışmak istediğin alanlardır.', 'Links between concepts, plus an editable working profile built from your own ratings. These are not clinical diagnoses — they are areas you want to work on.')}</p>
-      <Tabs tabs={[['graph', t('Kavram grafiği', 'Concept graph')], ['fear', t('Kişisel korku haritası', 'Personal fear map')], ['profile', t('Çalışma alanları', 'Focus areas')]]} value={tab} onChange={setTab} />
-      {tab === 'graph' && <Graph sel={sel} setSel={setSel} />}
+      <Tabs tabs={[['graph', t('Kavramlar', 'Concepts')], ['fear', t('Kişisel korku haritası', 'Personal fear map')], ['profile', t('Çalışma alanları', 'Focus areas')]]} value={tab} onChange={setTab} />
+      {tab === 'graph' && <ConceptExplorer sel={sel} setSel={setSel} />}
       {tab === 'fear' && <FearMap sel={sel} setSel={setSel} />}
       {tab === 'profile' && <Profile />}
     </div>
@@ -51,28 +37,7 @@ function edgesFor(ids: Set<string>) {
   return e;
 }
 
-function Graph({ sel, setSel }: { sel: string | null; setSel: (s: string | null) => void }) {
-  const W = 900, H = 560;
-  const ids = CONCEPTS.map((c) => c.id);
-  const edges = useMemo(() => edgesFor(new Set(ids)), [S().conceptLinks.length]);
-  const pos = useMemo(() => layout(ids, edges.map(([a, b]) => [a, b]), W, H), [edges.length]);
-  const near = sel ? new Set([sel, ...edges.filter((e) => e[0] === sel || e[1] === sel).flatMap((e) => [e[0], e[1]])]) : null;
-  return (
-    <div className="grid two" style={{ gridTemplateColumns: 'minmax(0, 1.6fr) minmax(0, 1fr)', alignItems: 'start' }}>
-      <Card className="graph" style={{ padding: 6 }}>
-        <svg viewBox={`0 0 ${W} ${H}`}>
-          {edges.map(([a, b, kind], i) => <line key={i} x1={pos[a].x} y1={pos[a].y} x2={pos[b].x} y2={pos[b].y} stroke={kind === 'user' ? 'var(--teal)' : 'var(--bd2)'} strokeWidth={near && near.has(a) && near.has(b) ? 2 : 1} opacity={near && !(near.has(a) && near.has(b)) ? 0.25 : 0.9} />)}
-          {CONCEPTS.map((c) => <g key={c.id} transform={`translate(${pos[c.id].x},${pos[c.id].y})`} style={{ cursor: 'pointer' }} onClick={() => setSel(c.id)} opacity={near && !near.has(c.id) ? 0.35 : 1}>
-            <circle r={sel === c.id ? 11 : 7} fill={GROUP_COLOR[c.group]} stroke="var(--bg)" strokeWidth="2" />
-            <text y={-12} textAnchor="middle">{tx(c.name)}</text>
-          </g>)}
-        </svg>
-        <div className="row small" style={{ padding: 6 }}><span className="dim">{t('Gri: sistem bağlantısı · Yeşil: senin onayladığın', 'Grey: system link · Green: approved by you')}</span></div>
-      </Card>
-      {sel ? <ConceptPanel id={sel} onNav={setSel} /> : <Card><p className="muted">{t('Bir kavrama tıkla.', 'Click a concept.')}</p></Card>}
-    </div>
-  );
-}
+/* Graph, list and layout live in ui/ConceptGraph.tsx */
 
 export function ConceptPanel({ id, onNav }: { id: string; onNav: (id: string) => void }) {
   const s = useStore();

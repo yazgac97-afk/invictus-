@@ -3,7 +3,7 @@ import { Send, Sparkles, Eye } from 'lucide-react';
 import { S, update, uid, useStore, type ChatTurn } from '../core/store';
 import { t } from '../core/i18n';
 import { go } from '../core/router';
-import { ask, aiReady, buildContext, AIError, AI_MODES } from '../core/ai';
+import { ask, aiReady, buildContext, AIError, AI_MODES, providerInfo } from '../core/ai';
 import { Btn, Chip, MD, MicButton, Note, crisisCheck, openCrisis, toast } from './kit';
 
 const ACTIONS: [string, string, string, string][] = [
@@ -48,6 +48,9 @@ export function AIChat({ convId, mode, compact, seed, context }: { convId?: stri
   const [live, setLive] = useState('');
   const [ready, setReady] = useState<boolean | null>(null);
   const [showCtx, setShowCtx] = useState(false);
+  const [moreActs, setMoreActs] = useState(false);
+  const [draft, setDraft] = useState<{ kind: 'card' | 'journal' | 'insight'; title: string; body: string } | null>(null);
+  const reqId = useRef(0);
   const endRef = useRef<HTMLDivElement>(null);
   useEffect(() => { void aiReady().then(setReady); }, [S().settings.ai.provider, S().settings.ai.model]);
   useEffect(() => { endRef.current?.scrollIntoView({ block: 'nearest' }); }, [turns.length, live]);
@@ -63,24 +66,38 @@ export function AIChat({ convId, mode, compact, seed, context }: { convId?: stri
     const reps = reassuranceRepeats(turns, m);
     if (visible) push({ role: 'user', text: m, ts: Date.now() });
     setText(''); setBusy(true); setLive('');
+    const my = ++reqId.current;
     const history = [...turns, { role: 'user' as const, text: m, ts: 0 }].filter((x) => x.role === 'user' || x.role === 'assistant').slice(-16).map((x) => ({ role: x.role as 'user' | 'assistant', content: x.text }));
     try {
-      const r = await ask({ mode, purpose: 'coach:' + mode, messages: history, onDelta: setLive, extraSystem: [context ? 'Current screen context: ' + context : '', reps >= 2 ? 'The user has asked a very similar reassurance-type question several times. Gently name this pattern, do not reassure again, and help them tolerate uncertainty and trust their own judgement.' : ''].filter(Boolean).join('\n'), webSearch: S().settings.ai.webResearch && /evidence|kanıt|araştır|research/i.test(m) });
+      const r = await ask({ mode, purpose: 'coach:' + mode, messages: history, onDelta: (d) => { if (reqId.current === my) setLive(d); }, extraSystem: [context ? 'Current screen context: ' + context : '', reps >= 2 ? 'The user has asked a very similar reassurance-type question several times. Gently name this pattern, do not reassure again, and help them tolerate uncertainty and trust their own judgement.' : ''].filter(Boolean).join('\n'), webSearch: S().settings.ai.webResearch && /evidence|kanıt|araştır|research/i.test(m) });
+      if (reqId.current !== my) return; // cancelled: the late answer is discarded
       push({ role: 'assistant', text: r.text + (r.sources?.length ? '\n\n' + t('Kaynaklar:', 'Sources:') + '\n' + r.sources.map((x) => `- [${x.title}](${x.url})`).join('\n') : ''), ts: Date.now() });
     } catch (e: any) {
+      if (reqId.current !== my) return;
+      if (!(e instanceof AIError && e.kind === 'crisis')) setText(m); // keep what the person wrote so they can retry
       if (e instanceof AIError && e.kind === 'crisis') openCrisis();
       else push({ role: 'system', text: '⚠ ' + (e instanceof AIError && e.kind === 'network' ? t('İnternet bağlantısı yok veya sağlayıcıya ulaşılamıyor. Temel modüller çevrimdışı çalışmaya devam eder.', 'No internet or the provider is unreachable. Core modules keep working offline.') + ' ' : '') + e.message, ts: Date.now() });
     }
-    setBusy(false); setLive('');
+    if (reqId.current === my) { setBusy(false); setLive(''); }
   };
+  const cancel = () => { reqId.current++; setBusy(false); setLive(''); push({ role: 'system', text: t('İstek iptal edildi.', 'Request cancelled.'), ts: Date.now() }); };
   const action = (a: typeof ACTIONS[number]) => {
     const last = [...turns].reverse().find((x) => x.role === 'assistant');
     const lastUser = [...turns].reverse().find((x) => x.role === 'user');
     if (!last) return;
-    if (a[0] === 'card') { update((s) => { s.flashcards.push({ id: uid(), ts: Date.now(), front: lastUser?.text.slice(0, 200) || t('AI notu', 'AI note'), back: last.text.slice(0, 600), box: 1, due: Date.now(), source: 'ai' }); }); toast(t('Karta dönüştürüldü', 'Converted to flashcard')); return; }
-    if (a[0] === 'journal' || a[0] === 'insight') { update((s) => { s.notes.push({ id: uid(), ts: Date.now(), updated: Date.now(), title: (a[0] === 'insight' ? t('İçgörü: ', 'Insight: ') : t('AI Koç: ', 'AI Coach: ')) + (lastUser?.text.slice(0, 50) || ''), body: last.text, folder: a[0] === 'insight' ? t('İçgörüler', 'Insights') : t('AI Koç', 'AI Coach'), tags: ['ai'], insight: a[0] === 'insight' }); }); toast(t('Kaydedildi', 'Saved')); return; }
+    // Nothing is saved from AI output without an editable draft and explicit approval.
+    if (a[0] === 'card') { setDraft({ kind: 'card', title: lastUser?.text.slice(0, 200) || t('AI notu', 'AI note'), body: last.text.slice(0, 600) }); return; }
+    if (a[0] === 'journal' || a[0] === 'insight') { setDraft({ kind: a[0], title: (a[0] === 'insight' ? t('İçgörü: ', 'Insight: ') : t('AI Koç: ', 'AI Coach: ')) + (lastUser?.text.slice(0, 50) || ''), body: last.text }); return; }
     void send(a[3], true);
   };
+  const saveDraft = () => {
+    if (!draft) return;
+    if (draft.kind === 'card') update((s) => { s.flashcards.push({ id: uid(), ts: Date.now(), front: draft.title, back: draft.body, box: 1, due: Date.now(), source: 'ai' }); });
+    else update((s) => { s.notes.push({ id: uid(), ts: Date.now(), updated: Date.now(), title: draft.title, body: draft.body, folder: draft.kind === 'insight' ? t('İçgörüler', 'Insights') : t('AI Koç', 'AI Coach'), tags: ['ai'], insight: draft.kind === 'insight' }); });
+    toast(draft.kind === 'card' ? t('Kart kaydedildi', 'Card saved') : t('Günlüğe kaydedildi', 'Saved to journal')); setDraft(null);
+  };
+  const PRIMARY = ['simpler', 'example', 'practice'];
+  const ai = S().settings.ai;
   if (ready === false) return (
     <div className="col">
       <Note kind="warn">{t('AI henüz yapılandırılmadı veya model seçilmedi. Ayarlar → AI bölümünden sağlayıcı, anahtar ve modeli gir. AI olmadan tüm temel egzersizler çevrimdışı çalışır.', 'AI isn\'t configured or no model is selected. Add provider, key and model in Settings → AI. Without AI, all core exercises work offline.')}</Note>
@@ -89,17 +106,25 @@ export function AIChat({ convId, mode, compact, seed, context }: { convId?: stri
   );
   return (
     <div className="col">
+      <div className="aihead small dim"><Sparkles size={14} aria-hidden /> {t('Mod', 'Mode')}: <strong>{AI_MODES[mode] ? t(AI_MODES[mode].tr, AI_MODES[mode].en) : mode}</strong> · {t('Sağlayıcı', 'Provider')}: <strong>{providerInfo(ai.provider).name}</strong>{ai.model ? ` (${ai.model})` : ''}</div>
+      {draft && <div className="note" role="group" aria-label={t('Taslak', 'Draft')}>
+        <strong className="small">{draft.kind === 'card' ? t('Kart taslağı — kaydetmeden önce düzenle', 'Flashcard draft — edit before saving') : t('Not taslağı — kaydetmeden önce düzenle', 'Note draft — edit before saving')}</strong>
+        <input type="text" value={draft.title} onChange={(e) => setDraft({ ...draft, title: e.target.value })} aria-label={t('Başlık / ön yüz', 'Title / front')} style={{ marginTop: 6 }} />
+        <textarea rows={4} value={draft.body} onChange={(e) => setDraft({ ...draft, body: e.target.value })} aria-label={t('İçerik / arka yüz', 'Body / back')} style={{ marginTop: 6 }} />
+        <div className="row" style={{ marginTop: 6 }}><Btn size="sm" kind="pri" onClick={saveDraft}>{draft.kind === 'card' ? t('Kartı kaydet', 'Save card') : t('Notu kaydet', 'Save note')}</Btn><Btn size="sm" kind="ghost" onClick={() => setDraft(null)}>{t('Vazgeç', 'Discard')}</Btn></div>
+      </div>}
       <div className="chat" style={{ maxHeight: compact ? 420 : 560, overflowY: 'auto' }}>
         {turns.length === 0 && <div className="msg system">{AI_MODES[mode] ? t(AI_MODES[mode].tr, AI_MODES[mode].en) : ''} — {t('Sana otomatik hak vermem; ama sert veya suçlayıcı da olmam. Teşhis koymam.', 'I won\'t automatically agree with you, nor be harsh. I don\'t diagnose.')}</div>}
         {turns.map((x, i) => (
           <div key={i} className={'msg ' + x.role} style={{ maxWidth: x.role === 'assistant' ? '100%' : undefined }}>
             {x.role === 'assistant' ? <MD text={x.text} /> : x.text}
             {x.role === 'assistant' && i === turns.length - 1 && !busy && (
-              <div className="row" style={{ gap: 4, marginTop: 8 }}>{ACTIONS.filter((a) => !compact || ['simpler', 'deeper', 'challenge', 'example', 'experiment', 'journal', 'card', 'practice'].includes(a[0])).map((a) => <button key={a[0]} className="chip" onClick={() => action(a)}>{t(a[1], a[2])}</button>)}</div>
+              <div className="row" style={{ gap: 4, marginTop: 8 }}>{ACTIONS.filter((a) => PRIMARY.includes(a[0])).map((a) => <button key={a[0]} className="chip" onClick={() => action(a)}>{t(a[1], a[2])}</button>)}<button className="chip" aria-expanded={moreActs} onClick={() => setMoreActs(!moreActs)}>{t('Diğer', 'More')} ▾</button>
+                {moreActs && ACTIONS.filter((a) => !PRIMARY.includes(a[0])).map((a) => <button key={a[0]} className="chip" onClick={() => { setMoreActs(false); action(a); }}>{t(a[1], a[2])}</button>)}</div>
             )}
           </div>
         ))}
-        {busy && <div className="msg assistant"><MD text={live || '…'} /></div>}
+        {busy && <div className="msg assistant"><MD text={live || '…'} /><div className="row" style={{ marginTop: 6 }}><Btn size="sm" kind="ghost" onClick={cancel}>{t('İsteği iptal et', 'Cancel request')}</Btn></div></div>}
         <div ref={endRef} />
       </div>
       <div className="row nowrap"><textarea rows={compact ? 2 : 3} value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void send(text); } }} placeholder={t('Yaz… (Enter gönderir, Shift+Enter yeni satır)', 'Type… (Enter sends, Shift+Enter new line)')} /><div className="col" style={{ gap: 4 }}><MicButton onText={(v) => setText((text + ' ' + v).trim())} /><Btn kind="pri" onClick={() => send(text)} disabled={busy}><Send /></Btn></div></div>

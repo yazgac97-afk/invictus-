@@ -11,7 +11,7 @@ concurrency:
   group: build-${{ github.ref }}
   cancel-in-progress: true
 env:
-  VERSION: 0.2.${{ github.run_number }}
+  VERSION: 0.3.${{ github.run_number }}
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -51,7 +51,7 @@ jobs:
       - run: npm ci
         env:
           ELECTRON_SKIP_BINARY_DOWNLOAD: 1
-      - run: npm run build && npx cap sync android
+      - run: npm version "$VERSION" --no-git-tag-version --allow-same-version && npm run build && npx cap sync android
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -62,7 +62,7 @@ jobs:
         working-directory: android
         run: |
           echo "sdk.dir=$ANDROID_HOME" > local.properties
-          chmod +x gradlew && ./gradlew assembleRelease --no-daemon --stacktrace
+          chmod +x gradlew && ./gradlew assembleRelease --no-daemon --stacktrace -PappVersionName="$VERSION" -PappVersionCode="$((100 + ${{ github.run_number }}))"
       - run: cp android/app/build/outputs/apk/release/app-release.apk "INVICTUS-${VERSION}.apk"
       - name: Upload APK
         env:
@@ -80,7 +80,7 @@ jobs:
           cache: npm
       - run: npm ci
       - name: Build Windows packages
-        run: npm run build && npx electron-builder --win portable dir --x64 --publish never -c.extraMetadata.version=${VERSION} && node scripts/nsis.mjs
+        run: npm version "$VERSION" --no-git-tag-version --allow-same-version && npm run build && npx electron-builder --win portable dir --x64 --publish never -c.extraMetadata.version=${VERSION} && node scripts/nsis.mjs
       - run: cp release/INVICTUS-*-Setup.exe "INVICTUS-${VERSION}-Windows-Setup.exe" && cp release/*-portable.exe "INVICTUS-${VERSION}-Windows-portable.exe"
       - name: Upload Windows builds
         env:

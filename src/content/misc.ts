@@ -12,6 +12,12 @@ export const CHECKIN_Q: Record<string, L> = {
   mood: L2(['Şu anki ruh halin nasıl?', 'How is your mood right now?']),
 };
 
+/** Short labels for check-in variables (charts, panels). */
+export const CHECKIN_LABEL: Record<string, L> = {
+  anxiety: L2(['Kaygı', 'Anxiety']), judgment: L2(['Yargılanma korkusu', 'Fear of judgment']), selfCritic: L2(['Öz eleştiri', 'Self-criticism']), lonely: L2(['Yalnızlık', 'Loneliness']),
+  energy: L2(['Enerji', 'Energy']), socialWish: L2(['Sosyal istek', 'Social wish']), mood: L2(['Ruh hali', 'Mood']),
+};
+
 export const CALM_SITUATIONS: { id: string; label: L; line: L }[] = [
   { id: 'anxious', label: L2(['Şu anda çok kaygılıyım.', 'I\'m very anxious right now.']), line: L2(['Kaygı bir dalga gibi yükselir ve iner. Onu durdurmak zorunda değilsin; birlikte izleyelim.', 'Anxiety rises and falls like a wave. You don\'t have to stop it; let\'s watch it together.']) },
   { id: 'approach', label: L2(['Birine yaklaşmak istiyorum ama korkuyorum.', 'I want to approach someone but I\'m scared.']), line: L2(['Korku, bunun senin için önemli olduğunu gösteriyor. Hazır hissetmen gerekmiyor; sadece bir sonraki küçük adımı seç.', 'Fear shows this matters to you. You don\'t need to feel ready; just pick the next small step.']) },

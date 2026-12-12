@@ -182,3 +182,36 @@ describe('planner + content', () => {
     expect(contentCount()).toBeGreaterThan(100);
   });
 });
+
+import { describeTurn } from '../src/engines/npc';
+import { ENVS as ENVS2, PERSONAS as PERSONAS2 } from '../src/content/social';
+describe('simulator observation belongs to its own turn (regression: guide § 17)', () => {
+  it('a short goodbye never inherits a "long answer + question" observation', () => {
+    const o = describeTurn('İyi günler.', 'goodbye', 'tr');
+    expect(o).toMatch(/Vedalaş/);
+    expect(o).not.toMatch(/uzun|soru sordu/i);
+  });
+  it('question / no question and stage directions come from the text itself', () => {
+    expect(describeTurn('Hmm, sonraki konserler mi? Siz ne düşünüyorsunuz?', undefined, 'tr')).toMatch(/soru sordu/);
+    expect(describeTurn('Evet.', undefined, 'tr')).toMatch(/Çok kısa.*soru sormadı/);
+    expect(describeTurn('Teşekkürler… (konuyu değiştirir)', undefined, 'en')).toMatch(/Action in the text: konuyu değiştirir/);
+  });
+  it('every engine turn in many random conversations is self-consistent', () => {
+    const lines = ['Merhaba, bu kahveyi daha önce denediniz mi?', 'Ben ilk kez geldim, ne önerirsiniz?', 'Güzel seçim, teşekkürler! Keyifli günler.', 'Bir ara kahve içelim mi?', 'Hadi ama, bir şans ver', 'Evet', 'Ben de buraya sık gelirim, en çok sessizliğini seviyorum.'];
+    let n = 0;
+    for (const e of ENVS2) for (const p of PERSONAS2) {
+      let st = initNpc(p, e.id + p.id);
+      for (const l of lines) {
+        const { reply, state } = npcRespond(l, st, p, e, 'tr'); st = state;
+        if (!reply.text) break;
+        n++;
+        const spoken = reply.text.replace(/\([^)]*\)/g, '');
+        if (/soru sordu/.test(reply.observable)) expect(spoken).toContain('?');
+        if (/soru sormadı/.test(reply.observable)) expect(spoken).not.toContain('?');
+        if (reply.reason === 'goodbye') expect(reply.observable).not.toMatch(/uzun/);
+        if (reply.ended) break;
+      }
+    }
+    expect(n).toBeGreaterThan(300);
+  });
+});

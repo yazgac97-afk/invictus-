@@ -4,7 +4,7 @@ import { S, update, uid, useStore, setLast, type ChatTurn, type SimSession } fro
 import { t, tx } from '../core/i18n';
 import { parts, useRoute } from '../core/router';
 import { ENVS, PERSONAS, env as getEnv, persona as getPersona, type Env, type Persona } from '../content/social';
-import { initNpc, npcRespond, transcriptStats, type NpcState } from '../engines/npc';
+import { initNpc, npcRespond, transcriptStats, describeTurn, type NpcState } from '../engines/npc';
 import { ask, aiReady, extractJSON, AIError } from '../core/ai';
 import { speak } from '../core/platform';
 import { hash, rng, pick } from '../engines/rng';
@@ -81,7 +81,7 @@ export function SimChat({ envId, personaId, mode, onEnd, lab, intro }: { envId: 
     const tt = [...turns, userTurn];
     setTurns(tt);
     clearText();
-    let reply = local.reply.text, observable = local.reply.observable, end = local.reply.ended, rtier = local.reply.tier;
+    let reply = local.reply.text, end = local.reply.ended, rtier = local.reply.tier, source: 'local' | 'ai' = 'local';
     if (useAI) {
       setBusy(true);
       try {
@@ -93,7 +93,7 @@ export function SimChat({ envId, personaId, mode, onEnd, lab, intro }: { envId: 
             `Reply in ${lang === 'tr' ? 'Turkish' : 'English'} ONLY as JSON: {"reply": "<= 35 words, natural speech", "observable": "one short sentence describing ONLY observable behaviour, no feelings", "ended": false, "warmth": "high|mid|low"}`,
         });
         const j = extractJSON<{ reply: string; observable: string; ended: boolean; warmth: string }>(res.text);
-        if (j?.reply) { reply = j.reply; observable = j.observable || ''; end = !!j.ended || local.reply.reason === 'boundary'; rtier = (['high', 'mid', 'low'].includes(j.warmth) ? j.warmth : 'mid') as any; }
+        if (j?.reply) { reply = j.reply; source = 'ai'; end = !!j.ended || local.reply.ended; rtier = (['high', 'mid', 'low'].includes(j.warmth) ? j.warmth : 'mid') as any; }
       } catch (err) {
         if (err instanceof AIError && err.kind === 'crisis') { openCrisis(); setBusy(false); return; }
         toast(t('AI yanıt vermedi; yerel karakter motoru devam ediyor.', 'AI didn\'t respond; continuing with the offline character engine.'));
@@ -102,7 +102,9 @@ export function SimChat({ envId, personaId, mode, onEnd, lab, intro }: { envId: 
     }
     setNpc(local.state);
     setTier(rtier);
-    const npcTurn: ChatTurn = { role: 'npc', text: reply, ts: Date.now(), meta: { observable, reason: local.reply.reason } };
+    // One turn object = one id, one text, one source and the observation of THAT text (never carried over from another turn).
+    const reason = source === 'local' ? local.reply.reason : end ? (local.reply.reason ?? 'natural') : undefined;
+    const npcTurn: ChatTurn = { role: 'npc', text: reply, ts: Date.now(), meta: { turnId: uid(), source, observable: describeTurn(reply, reason, lang), reason } };
     const t2 = [...tt, npcTurn];
     if (end) t2.push({ role: 'system', text: t('Sohbet sona erdi.', 'The conversation ended.') + (local.reply.reason === 'boundary' ? ' ' + t('Karşındaki kişi bir sınır koydu; bunu kabul etmek doğru davranıştı.', 'They set a boundary; accepting it is the right move.') : ''), ts: Date.now() });
     setTurns(t2);

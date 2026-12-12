@@ -6,7 +6,7 @@ import { DISTORTIONS, hintDistortions, distortion } from '../content/distortions
 import { SOCRATIC, THOUGHT_EXAMPLES } from '../content/misc';
 import { ask, aiReady, AIError } from '../core/ai';
 import { freq, mean } from '../engines/stats';
-import { Btn, Card, Chip, Note, Slider, Tabs, DraftArea, useDraft, crisisCheck, openCrisis, toast, MD } from '../ui/kit';
+import { Btn, Card, Chip, Note, Slider, Tabs, DraftArea, useDraft, usePersisted, crisisCheck, openCrisis, toast, MD } from '../ui/kit';
 
 const CATS: [ThoughtRecord['category'], string, string, string, string][] = [
   ['thought', 'Düşünce', 'Thought', 'Zihnin ürettiği bir cümle veya yorum.', 'A sentence or interpretation your mind produced.'],
@@ -31,19 +31,19 @@ export default function Critic() {
 }
 
 function CriticFlow() {
-  const [step, setStep] = useState(0);
+  const [step, setStep, clrStep] = usePersisted('critic:step', 0);
   const [text, setText, clearText] = useDraft('critic-text');
   const [situation, setSituation, clearSit] = useDraft('critic-sit');
-  const [context, setContext] = useState<string>('');
-  const [cat, setCat] = useState<ThoughtRecord['category']>();
-  const [dist, setDist] = useState<string[]>([]);
-  const [items, setItems] = useState<{ id: string; text: string; lane: Lane }[]>([]);
+  const [context, setContext, clrCtx] = usePersisted<string>('critic:ctx', '');
+  const [cat, setCat, clrCat] = usePersisted<ThoughtRecord['category'] | undefined>('critic:cat', undefined);
+  const [dist, setDist, clrDist] = usePersisted<string[]>('critic:dist', []);
+  const [items, setItems, clrItems] = usePersisted<{ id: string; text: string; lane: Lane }[]>('critic:items', []);
   const [newEv, setNewEv] = useState('');
   const [over, setOver] = useState<Lane | null>(null);
-  const [before, setBefore] = useState<number | null>(70);
-  const [after, setAfter] = useState<number | null>(null);
-  const [fair, setFair] = useState('');
-  const [defStep, setDefStep] = useState(0);
+  const [before, setBefore, clrBefore] = usePersisted<number | null>('critic:before', null);
+  const [after, setAfter, clrAfter] = usePersisted<number | null>('critic:after', null);
+  const [fair, setFair, clrFair] = usePersisted('critic:fair', '');
+  const [defStep, setDefStep, clrDef] = usePersisted('critic:def', 0);
   const [aiOk, setAiOk] = useState(false);
   const [aiText, setAiText] = useState('');
   const [aiBusy, setAiBusy] = useState(false);
@@ -73,7 +73,7 @@ function CriticFlow() {
   const save = () => {
     const rec: ThoughtRecord = { id: uid(), ts: Date.now(), text: core, situation, context, category: cat, distortions: dist, evidenceFor: items.filter((i) => i.lane === 'for').map((i) => i.text), evidenceAgainst: items.filter((i) => i.lane === 'against').map((i) => i.text), unknown: items.filter((i) => i.lane === 'unknown').map((i) => i.text), defusion: defusion[3], fairVoice: fair, beliefBefore: before ?? undefined, beliefAfter: after ?? undefined, done: true };
     update((st) => { st.thoughts.push(rec); });
-    clearText(); clearSit(); setItems([]); setDist([]); setFair(''); setCat(undefined); setStep(0); setAfter(null);
+    clearText(); clearSit(); clrItems(); clrDist(); clrFair(); clrCat(); clrStep(); clrAfter(); clrBefore(); clrDef(); clrCtx();
     toast(t('Düşünce kaydı eklendi', 'Thought record saved'));
   };
   const lane = (id: Lane, title: string) => (
@@ -140,8 +140,11 @@ function CriticFlow() {
           <Card>
             <h3>{t('Bilişsel ayrışma', 'Cognitive defusion')}</h3>
             <p className="muted small">{t('Düşünceyi değiştirmeye çalışmadan onunla arana mesafe koy.', 'Put distance between you and the thought without trying to change it.')}</p>
-            {defusion.slice(0, defStep + 1).map((d, i) => <div key={i} className="morph" style={{ opacity: 0.55 + i * 0.15 }}>{i > 0 && <span className="dim">↓ </span>}{d}</div>)}
-            <div className="row" style={{ marginTop: 10 }}>{defStep < 3 ? <Btn kind="pri" onClick={() => setDefStep(defStep + 1)}>{t('Bir adım uzaklaş', 'Step back once more')}</Btn> : <Btn kind="pri" onClick={() => setStep(4)}>{t('Devam', 'Continue')}</Btn>}<Btn kind="ghost" onClick={() => setDefStep(0)}>{t('Baştan', 'Restart')}</Btn></div>
+            <div className="lbl">{t('Orijinal cümle', 'Original sentence')}</div>
+            <div className="morph orig">{defusion[0]}</div>
+            {defStep > 0 && <><div className="lbl" style={{ marginTop: 10 }}>{t('Mesafeli hâli', 'With distance')}</div>
+            {defusion.slice(1, defStep + 1).map((d, i) => <div key={i} className="morph">{d}</div>)}</>}
+            <div className="row" style={{ marginTop: 10 }}>{defStep < 3 ? <Btn kind="pri" onClick={() => setDefStep(defStep + 1)}>{t('Bir adım uzaklaş', 'Step back once more')}</Btn> : <Btn kind="pri" onClick={() => setStep(4)}>{t('Adil iç sese geç', 'Go to the fair voice')}</Btn>}{defStep > 0 && defStep < 3 && <Btn onClick={() => setStep(4)}>{t('Bu kadar yeter, devam et', 'That\'s enough, continue')}</Btn>}<Btn kind="ghost" onClick={() => setDefStep(0)}>{t('Baştan', 'Restart')}</Btn></div>
           </Card>
         )}
         {step === 4 && (

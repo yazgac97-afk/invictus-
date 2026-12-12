@@ -45,9 +45,10 @@ export function MissionReflect({ m, onDone, status = 'done' }: { m: Mission; onD
   const [learned, setLearned] = useDraft('mr-learn-' + m.id);
   const [nextTime, setNext] = useDraft('mr-next-' + m.id);
   const [acted, setActed] = useState<boolean | null>(null);
+  const [result, setResult] = useState<'done' | 'partial' | 'skipped'>('done');
   const save = () => {
     if ([predicted, happened, learned, nextTime].some(crisisCheck)) return;
-    const log: MissionLog = { id: uid(), ts: Date.now(), missionId: m.id, status, expected: expected ?? undefined, actual: actual ?? undefined, predicted, happened, learned, nextTime, actedDespite: acted ?? undefined };
+    const log: MissionLog = { id: uid(), ts: Date.now(), missionId: m.id, status: status === 'done' ? result : status, expected: expected ?? undefined, actual: actual ?? undefined, predicted, happened, learned, nextTime, actedDespite: acted ?? undefined };
     update((s) => {
       s.missions.push(log);
       for (const k of ['mr-pred-', 'mr-happ-', 'mr-learn-', 'mr-next-']) delete s.drafts[k + m.id];
@@ -58,9 +59,10 @@ export function MissionReflect({ m, onDone, status = 'done' }: { m: Mission; onD
   return (
     <Card>
       <h3>{t('Görev sonrası', 'After the mission')}</h3>
+      {status === 'done' && <div className="seg" role="radiogroup" aria-label={t('Sonuç', 'Result')} style={{ marginBottom: 6 }}>{([['done', 'Tamamlandı', 'Done'], ['partial', 'Kısmen yapıldı', 'Partly done'], ['skipped', 'Bugün yapmadım', 'Didn\'t do it today']] as const).map(([k, a, b]) => <button key={k} role="radio" aria-checked={result === k} className={result === k ? 'on' : ''} onClick={() => setResult(k)}>{t(a, b)}</button>)}</div>}
       <label className="lbl">{t('Ne olacağını düşünüyordun?', 'What did you think would happen?')}</label>
       <DraftArea value={predicted} onChange={setPredicted} rows={2} />
-      <label className="lbl">{t('Gerçekte ne oldu? (gözlemlenebilir olanı yaz)', 'What actually happened? (write what was observable)')}</label>
+      <label className="lbl">{t('Gerçekte ne gözlendi? (gözlemlenebilir olanı yaz)', 'What was actually observed? (write what was observable)')}</label>
       <DraftArea value={happened} onChange={setHappened} rows={2} />
       <Slider label={t('Beklediğin kaygı', 'Anxiety you expected')} value={expected} onChange={setExpected} />
       <Slider label={t('Gerçekte yaşadığın en yüksek kaygı', 'Peak anxiety you actually felt')} value={actual} onChange={setActual} />
@@ -72,7 +74,7 @@ export function MissionReflect({ m, onDone, status = 'done' }: { m: Mission; onD
       <DraftArea value={nextTime} onChange={setNext} rows={2} />
       {acted && <Note kind="teal">{t('Kaygıya rağmen hareket ettin. Kaygının yüksek olması bunu başarısız yapmaz.', 'You acted despite anxiety. High anxiety doesn\'t make it a failure.')}</Note>}
       {acted === false && <Note kind="violet">{t('Sorun değil. İstersen görevi küçült, önceki bir adıma dön ya da bir gün ara ver.', 'That\'s okay. You can shrink the task, go back a step, or take a day off.')}</Note>}
-      <div className="row" style={{ marginTop: 10 }}><Btn kind="pri" onClick={save}>{t('Kaydet', 'Save')}</Btn></div>
+      <div className="row" style={{ marginTop: 10 }}><Btn kind="pri" onClick={save}>{t('Görev kaydını kaydet', 'Save mission log')}</Btn></div>
     </Card>
   );
 }
@@ -107,7 +109,7 @@ export default function Missions() {
           <Card>
             <h3>{t('Son kayıtlar', 'Recent records')}</h3>
             {history.length === 0 ? <p className="muted">{t('Henüz kayıt yok.', 'No records yet.')}</p> : (
-              <table className="t"><tbody>{history.map((h) => { const m = getMission(h.missionId); return <tr key={h.id}><td>{fmtDate(h.ts)}</td><td>{m ? tx(m.title) : h.missionId}</td><td>{h.status === 'done' ? (h.actedDespite ? t('✓ kaygıya rağmen', '✓ despite anxiety') : '✓') : h.status === 'skipped' ? t('atlandı', 'skipped') : t('değiştirildi', 'replaced')}</td><td className="dim">{h.expected != null && h.actual != null ? `${h.expected}→${h.actual}` : ''}</td></tr>; })}</tbody></table>
+              <table className="t"><tbody>{history.map((h) => { const m = getMission(h.missionId); return <tr key={h.id}><td>{fmtDate(h.ts)}</td><td>{m ? tx(m.title) : h.missionId}</td><td>{h.status === 'done' ? (h.actedDespite ? t('✓ kaygıya rağmen', '✓ despite anxiety') : '✓') : h.status === 'partial' ? t('kısmen yapıldı', 'partly done') : h.status === 'skipped' ? t('bugün yapılmadı', 'not done today') : t('değiştirildi', 'replaced')}</td><td className="dim">{h.expected != null && h.actual != null ? `${h.expected}→${h.actual}` : ''}</td></tr>; })}</tbody></table>
             )}
           </Card>
           <Card><h3>{t('Etkinlik keşfi (isteğe bağlı)', 'Event discovery (optional)')}</h3><p className="muted small">{t('İstanbul\'daki gerçek etkinlikleri web üzerinden aramak için Araştırma ekranını kullan. Yalnızca tarih ve bağlantısıyla doğrulanabilen sonuçlar gösterilir; rezervasyon yapılmaz.', 'Use the Research screen to search real Istanbul events on the web. Only results with dates and links are shown; nothing is booked.')}</p><Btn size="sm" onClick={() => go('/research?events=1')}>{t('Araştırmaya git', 'Open research')}</Btn></Card>

@@ -4,7 +4,7 @@ import { S, update, uid, useStore, type Note as NoteT } from '../core/store';
 import { t, tx, fmtDate } from '../core/i18n';
 import { go, parts, useRoute } from '../core/router';
 import { dayKey } from '../engines/rng';
-import { review, isDue } from '../engines/srs';
+import { review, isDue, dueQueue, INTERVALS, AGAIN_DELAY_MS } from '../engines/srs';
 import { freq } from '../engines/stats';
 import { download, pickFile, printPdf } from '../core/platform';
 import { ask, aiReady, extractJSON, AIError } from '../core/ai';
@@ -100,18 +100,25 @@ function Highlights() {
 
 function Cards() {
   const s = useStore();
-  const due = s.flashcards.filter((c) => isDue(c));
-  const [flip, setFlip] = useState(false);
-  const [f, setF] = useState(''), [b, setB] = useState('');
+  const [, tick] = useState(0);
+  useEffect(() => { const i = setInterval(() => tick((x) => x + 1), 15000); return () => clearInterval(i); }, []);
+  const due = dueQueue(s.flashcards);
+  const waiting = s.flashcards.filter((x) => !isDue(x) && x.due - Date.now() < AGAIN_DELAY_MS + 1000).length;
   const c = due[0];
+  // the revealed state survives closing the app (study position is kept)
+  const flip = !!c && s.drafts['card-flip'] === c.id;
+  const setFlip = (v: boolean) => update((st) => { if (v && c) st.drafts['card-flip'] = c.id; else delete st.drafts['card-flip']; }, { silent: false });
+  const rate = (ok: boolean) => { if (!c) return; const r = review(c, ok); update((st) => { const i = st.flashcards.findIndex((x) => x.id === c.id); st.flashcards[i] = r; delete st.drafts['card-flip']; });
+    toast(ok ? t(`Sonraki tekrar: ${INTERVALS[r.box - 1]} gün sonra (${fmtDate(r.due)})`, `Next review: in ${INTERVALS[r.box - 1]} days (${fmtDate(r.due)})`) : t('Bu kart kısa bir aradan sonra yeniden gelecek.', 'This card will come back after a short break.')); };
+  const [f, setF] = useState(''), [b, setB] = useState('');
   return (
     <div className="grid two" style={{ alignItems: 'start' }}>
       <Card style={{ minHeight: 220 }}>
         {c ? <>
           <span className="dim small">{due.length} {t('kart vadesi geldi', 'cards due')} · {t('kutu', 'box')} {c.box}</span>
           <h3 style={{ marginTop: 10 }} className="selectable">{c.front}</h3>
-          {flip ? <><p className="selectable">{c.back}</p><div className="row"><Btn kind="pri" onClick={() => { update((st) => { const i = st.flashcards.findIndex((x) => x.id === c.id); st.flashcards[i] = review(c, true); }); setFlip(false); }}>{t('Hatırladım', 'Got it')}</Btn><Btn onClick={() => { update((st) => { const i = st.flashcards.findIndex((x) => x.id === c.id); st.flashcards[i] = review(c, false); }); setFlip(false); }}>{t('Tekrar göster', 'Again')}</Btn></div></> : <Btn onClick={() => setFlip(true)}>{t('Çevir', 'Flip')}</Btn>}
-        </> : <p className="muted">{t('Şu an vadesi gelen kart yok.', 'No cards due right now.')} ({s.flashcards.length} {t('kart toplam', 'cards total')})</p>}
+          {flip ? <><p className="selectable">{c.back}</p><div className="row"><Btn kind="pri" onClick={() => rate(true)}>{t('Hatırladım', 'Got it')}</Btn><Btn onClick={() => rate(false)}>{t('Tekrar göster', 'Show again')}</Btn></div></> : <Btn kind="pri" onClick={() => setFlip(true)}>{t('Cevabı göster', 'Show answer')}</Btn>}
+        </> : <p className="muted">{t('Şu an vadesi gelen kart yok.', 'No cards due right now.')} ({s.flashcards.length} {t('kart toplam', 'cards total')}){waiting ? ' · ' + t(`${waiting} kart kısa aradan sonra dönecek`, `${waiting} card(s) back after a short break`) : ''}</p>}
       </Card>
       <Card>
         <h3>{t('Yeni kart', 'New card')}</h3>

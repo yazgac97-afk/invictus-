@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
-import { KeyRound, PlugZap, Download, Upload, Lock, Trash2, ShieldCheck } from 'lucide-react';
+import { KeyRound, PlugZap, Download, Upload, Lock, Trash2, ShieldCheck, Search } from 'lucide-react';
 import { S, update, useStore, setPin, lockNow, wipeAll, exportJSON, importJSON, encryptedBackup, restoreEncrypted, applyRetention, type ThemeId, type ProviderId } from '../core/store';
-import { t, fmtDate } from '../core/i18n';
+import { fold, t, fmtDate } from '../core/i18n';
 import { parts, useRoute } from '../core/router';
 import { LangToggle } from '../ui/nav';
 import { PROVIDERS, providerInfo, listModels, testConnection, usageTotals } from '../core/ai';
@@ -17,6 +17,27 @@ import { Btn, Card, Chip, Note, Tabs, Field, toast } from '../ui/kit';
 
 const THEMES: [ThemeId, string, string][] = [['midnight', 'Gece Laciverti', 'Midnight Navy'], ['obsidian', 'Obsidyen Siyah', 'Obsidian Black'], ['graphite', 'Grafit', 'Graphite'], ['warm', 'Sıcak Koyu', 'Warm Dark'], ['light', 'Açık', 'Light'], ['contrast', 'Yüksek Kontrast', 'High Contrast']];
 
+const SETTINGS_INDEX: [string, string, string][] = [
+  ['general', 'Dil', 'Language'], ['general', 'Tema', 'Theme'], ['general', 'Yazı tipi', 'Font'], ['general', 'Yazı boyutu', 'Font size'], ['general', 'Kurulum sihirbazı', 'Setup wizard'],
+  ['general', 'Sabitlemeler', 'Pinned items'], ['general', 'Panel düzeni', 'Panel layout'], ['general', 'Simülasyon süreli cevap', 'Timed simulation replies'], ['general', 'Ses / konuşma hızı', 'Voice / speech rate'],
+  ['ai', 'AI sağlayıcı', 'AI provider'], ['ai', 'API anahtarı', 'API key'], ['ai', 'Model', 'Model'], ['ai', 'Bağlantıyı test et', 'Test connection'], ['ai', 'Web araştırması', 'Web research'],
+  ['ai', 'Konuşma tanıma (sesli giriş)', 'Speech recognition (voice input)'], ['ai', 'Bağlam izinleri', 'Context permissions'], ['ai', 'Token kullanımı ve maliyet', 'Token usage & cost'], ['ai', 'AI gönderim günlüğü', 'AI send log'],
+  ['privacy', 'PIN kilidi ve şifreleme', 'PIN lock & encryption'], ['privacy', 'Saklama süresi', 'Retention'], ['privacy', 'Ses kayıtları', 'Voice recordings'], ['privacy', 'Dışa aktar / yedekle', 'Export / backup'],
+  ['privacy', 'Şifreli yedek', 'Encrypted backup'], ['privacy', 'İçe aktar / geri yükle', 'Import / restore'], ['privacy', 'AI\'ın senin hakkındaki notları', 'AI notes about you'], ['privacy', 'Verileri sil', 'Delete data'],
+  ['notif', 'Hatırlatmalar', 'Reminders'], ['notif', 'Kilit ekranında içeriği gizle', 'Hide content on lock screen'], ['about', 'Sürüm', 'Version'], ['about', 'İçerik sayımı', 'Content count'],
+];
+function SettingsSearch({ onPick }: { onPick: (tab: string) => void }) {
+  const [q, setQ] = useState('');
+  const fq = fold(q.trim());
+  const hits = fq ? SETTINGS_INDEX.filter(([, a, b]) => fold(a + ' ' + b).includes(fq)).slice(0, 8) : [];
+  return (
+    <div style={{ marginBottom: 12, maxWidth: 520 }}>
+      <div className="searchbox"><Search size={16} aria-hidden /><input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('Ayar ara… (ör. PIN, tema, anahtar)', 'Search settings… (e.g. PIN, theme, key)')} aria-label={t('Ayar ara', 'Search settings')} /></div>
+      {fq && <div className="menu" style={{ position: 'static', marginTop: 4 }} role="listbox">{hits.length ? hits.map(([tab, a, b]) => <button key={a} role="option" onClick={() => { onPick(tab); setQ(''); }}>{t(a, b)}</button>) : <span className="mi dim">{t('Sonuç yok', 'No results')}</span>}</div>}
+    </div>
+  );
+}
+
 export default function Settings() {
   useStore();
   const { params } = parts(useRoute());
@@ -24,6 +45,7 @@ export default function Settings() {
   return (
     <div className="wrap" style={{ maxWidth: 980 }}>
       <h1>{t('Ayarlar', 'Settings')}</h1>
+      <SettingsSearch onPick={setTab} />
       <Tabs tabs={[['general', t('Genel ve görünüm', 'General & appearance')], ['ai', t('AI yapılandırması', 'AI configuration')], ['privacy', t('Gizlilik ve veri', 'Privacy & data')], ['notif', t('Bildirimler', 'Notifications')], ['about', t('Hakkında ve içerik', 'About & content')]]} value={tab as any} onChange={setTab} />
       {tab === 'general' && <General />}
       {tab === 'ai' && <AIConfig />}

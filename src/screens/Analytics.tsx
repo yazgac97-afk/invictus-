@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useStore, type State } from '../core/store';
 import { t } from '../core/i18n';
 import { dailySeries, rolling, pearson, type Pt } from '../engines/stats';
+import { weekSummary } from '../engines/summary';
 import { calibrate } from '../engines/calibration';
 import { Chart, type Series } from '../ui/Chart';
 import { Card, Chip, Note } from '../ui/kit';
@@ -56,7 +57,7 @@ export default function Analytics() {
       <div className="grid" style={{ marginTop: 12 }}>
         <Card><h3>{t('Keşifsel: ruh hali ↔ keyif', 'Exploratory: mood ↔ enjoyment')}</h3><p>{corr.r == null ? t(`Yeterli eşleşmiş gün yok (n=${corr.n}, en az 3).`, `Not enough paired days (n=${corr.n}, need 3+).`) : `r = ${corr.r.toFixed(2)} (n=${corr.n})`}</p><Note kind="warn">{t('Korelasyon nedensellik değildir. Küçük örneklemlerde bu değer çok oynaktır.', 'Correlation is not causation. With small samples this value is very unstable.')}</Note></Card>
         <Card><h3>{t('Öznel tahmin kalibrasyonu', 'Subjective prediction calibration')}</h3><p>{cal.enough ? `Brier ${cal.brier!.toFixed(3)} (n=${cal.resolved})` : t(`Yeterli veri yok (${cal.resolved}/5).`, `Not enough data (${cal.resolved}/5).`)}</p></Card>
-        <Card><h3>{t('Haftalık davranışsal tutarlılık', 'Weekly behavioural consistency')}</h3><p>{(() => { const days = new Set([...s.checkins, ...s.missions, ...s.exposures, ...s.games].filter((x) => x.ts > now - 7 * 86400000).map((x) => new Date(x.ts).toDateString())).size; return t(`Son 7 günün ${days} gününde pratik yaptın.`, `You practised on ${days} of the last 7 days.`); })()}</p><p className="dim small">{t('Bu bir seri değil; boş günler başarısızlık sayılmaz.', 'This isn\'t a streak; empty days aren\'t failures.')}</p></Card>
+        <Card><h3>{t('Haftalık davranışsal tutarlılık', 'Weekly behavioural consistency')}</h3><p>{(() => { const w = weekSummary(s); return t(`Son 7 takvim gününün ${w.practiceDays} gününde pratik yaptın. Gerçek hayatta korkuya rağmen eylem: ${w.real.total}; simülasyon (ayrı): ${w.sims}.`, `You practised on ${w.practiceDays} of the last 7 calendar days. Real-life actions despite fear: ${w.real.total}; simulations (separate): ${w.sims}.`); })()}</p><p className="dim small">{t('Bu bir seri değil; boş günler başarısızlık sayılmaz.', 'This isn\'t a streak; empty days aren\'t failures.')}</p></Card>
         <Card><h3>{t('Bağlama göre kaygı', 'Context-specific anxiety')}</h3>{(() => { const by: Record<string, number[]> = {}; s.thoughts.forEach((x) => { if (x.context && x.beliefBefore != null) (by[x.context] = by[x.context] || []).push(x.beliefBefore); }); const e = Object.entries(by); return e.length ? e.map(([k, v]) => <div key={k} className="row between small"><span>{k}</span><span>{Math.round(v.reduce((x, y) => x + y, 0) / v.length)} (n={v.length})</span></div>) : <p className="muted small">—</p>; })()}</Card>
       </div>
     </div>

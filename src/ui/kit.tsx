@@ -5,11 +5,12 @@ import { Mic, Square, Volume2, VolumeX, X } from 'lucide-react';
 import { S, update } from '../core/store';
 import { t } from '../core/i18n';
 import { detectCrisis } from '../core/safety';
+import { supportFor } from '../content/support';
 import { listenOnce, sttKind, speak, stopSpeaking, startRecording, transcribeBlob, ttsSupported } from '../core/platform';
 
 export const cx = (...a: (string | false | null | undefined)[]) => a.filter(Boolean).join(' ');
 
-export function Btn({ kind, size, className, ...p }: React.ButtonHTMLAttributes<HTMLButtonElement> & { kind?: 'pri' | 'ghost' | 'danger' | 'on'; size?: 'sm' }) {
+export function Btn({ kind, size, className, ...p }: React.ButtonHTMLAttributes<HTMLButtonElement> & { kind?: 'pri' | 'ghost' | 'danger' | 'on'; size?: 'sm' | 'lg' }) {
   return <button {...p} className={cx('btn', kind, size, className)} />;
 }
 export function Card({ children, className, onClick, title, ...rest }: { children?: ReactNode; className?: string; onClick?: () => void; title?: string } & React.HTMLAttributes<HTMLDivElement>) {
@@ -29,7 +30,7 @@ export function Slider({ label, value, onChange, skippable = true, min = 0, max 
       <div className="q">{label}</div>
       <div className="row nowrap">
         <span className="v">{skipped ? '—' : value}</span>
-        {skippable && <button className="btn ghost sm" onClick={() => onChange(skipped ? Math.round((min + max) / 2) : null)}>{skipped ? t('Yanıtla', 'Answer') : t('Atla', 'Skip')}</button>}
+        {skippable && <button className="btn ghost sm" onClick={() => onChange(skipped ? Math.round((min + max) / 2) : null)}>{skipped ? t('Yanıtla', 'Answer') : t('Bu soruyu atla', 'Skip this question')}</button>}
       </div>
       <input type="range" min={min} max={max} step={step} value={skipped ? (min + max) / 2 : value!} onChange={(e) => onChange(Number(e.target.value))} aria-label={typeof label === 'string' ? label : undefined} style={{ opacity: skipped ? 0.35 : 1 }} />
       {(lowLabel || highLabel) && <div className="row between dim small" style={{ gridColumn: '1 / -1', marginTop: -4 }}><span>{lowLabel}</span><span>{highLabel}</span></div>}
@@ -41,23 +42,34 @@ export function Tabs<T extends string>({ tabs, value, onChange }: { tabs: [T, st
   return <div className="tabs" role="tablist">{tabs.map(([id, label]) => <button key={id} role="tab" aria-selected={value === id} className={value === id ? 'on' : ''} onClick={() => onChange(id)}>{label}</button>)}</div>;
 }
 
+let modalSeq = 0;
+/** Dialog with focus trap, Escape to close and focus returned to the opener. */
 export function Modal({ open, onClose, title, children, wide }: { open: boolean; onClose: () => void; title?: ReactNode; children: ReactNode; wide?: boolean }) {
+  const box = useRef<HTMLDivElement>(null);
+  const [tid] = useState(() => 'mdl-' + ++modalSeq);
   useEffect(() => {
     if (!open) return;
-    const h = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    const opener = document.activeElement as HTMLElement | null;
+    const focusables = () => [...(box.current?.querySelectorAll<HTMLElement>('a[href], button:not([disabled]), input:not([disabled]), textarea, select, [tabindex]:not([tabindex="-1"])') || [])];
+    setTimeout(() => (focusables()[1] || focusables()[0])?.focus(), 0);
+    const h = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') { e.stopPropagation(); onClose(); return; }
+      if (e.key === 'Tab') { const f = focusables(); if (!f.length) return; const first = f[0], last = f[f.length - 1]; if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); } else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); } }
+    };
     window.addEventListener('keydown', h);
-    return () => window.removeEventListener('keydown', h);
+    return () => { window.removeEventListener('keydown', h); if (opener && document.contains(opener)) opener.focus(); };
   }, [open, onClose]);
   if (!open) return null;
   return (
     <div className="modal-bg" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="modal" style={wide ? { width: 'min(900px, 100%)' } : undefined} role="dialog" aria-modal="true">
-        <div className="row between" style={{ marginBottom: 8 }}><h2 style={{ margin: 0 }}>{title}</h2><button className="iconbtn" onClick={onClose} aria-label="Close"><X size={18} /></button></div>
+      <div ref={box} className="modal" style={wide ? { width: 'min(900px, 100%)' } : undefined} role="dialog" aria-modal="true" aria-labelledby={tid}>
+        <div className="row between" style={{ marginBottom: 8 }}><h2 id={tid} style={{ margin: 0 }}>{title}</h2><button className="iconbtn" onClick={onClose} aria-label={t('Kapat', 'Close')}><X size={18} /></button></div>
         {children}
       </div>
     </div>
   );
 }
+
 
 // ---------------- toast
 let toastSet: ((s: string | null) => void) | null = null;
@@ -71,6 +83,7 @@ export function openCrisis() { crisisSet?.(true); }
 export function crisisCheck(text: string): boolean { if (detectCrisis(text)) { openCrisis(); return true; } return false; }
 export function CrisisHost() {
   const [open, set] = useState(false);
+  const sup = supportFor(S().settings.lang);
   crisisSet = set;
   return (
     <Modal open={open} onClose={() => set(false)} title={t('Şu an güvende olman önemli', 'Your safety matters right now')}>
@@ -80,12 +93,26 @@ export function CrisisHost() {
         {t('Güvendiğin bir kişiye şimdi ulaşmayı veya bir sağlık profesyoneliyle konuşmayı düşün. Yalnız taşıman gerekmiyor.', 'Consider reaching a person you trust now, or speaking with a health professional. You don\'t have to carry this alone.')}
       </Note>
       <p className="dim" style={{ marginTop: 12 }}>{t('INVICTUS bir acil yardım hizmeti değildir ve profesyonel desteğin yerini tutmaz.', 'INVICTUS is not an emergency service and does not replace professional support.')}</p>
-      <div className="row"><a className="btn pri" href="tel:112">{t('112\'yi ara', 'Call 112')}</a><Btn onClick={() => set(false)}>{t('Kapat', 'Close')}</Btn></div>
+      <div className="crisis-opts">
+        <a className="btn pri lg" href={'tel:' + sup.emergency}>{t(`${sup.emergency}'yi ara`, `Call ${sup.emergency}`)}</a>
+        <span className="small muted">{t(sup.label.tr, sup.label.en)}</span>
+        <a className="btn" href="sms:">{t('Güvendiğin birine mesaj yaz', 'Message someone you trust')}</a>
+        <a className="btn" href="tel:">{t('Güvendiğin birini ara', 'Call someone you trust')}</a>
+      </div>
+      <p className="dim small" style={{ marginTop: 10 }}>{t('Kaynak', 'Source')}: {sup.source} · {t('doğrulandı', 'checked')} {sup.verifiedAt}. {t('Bu pencere bir risk değerlendirmesi değildir; kapattığında engellenen işlem kendiliğinden devam etmez.', 'This window is not a risk assessment; closing it does not resume the blocked action.')}</p>
+      <div className="row"><Btn onClick={() => set(false)}>{t('Kapat', 'Close')}</Btn></div>
     </Modal>
   );
 }
 
 // ---------------- drafts survive fold/unfold, navigation and restarts
+/** Like useState, but the value is kept (as JSON) in the local drafts store until cleared. */
+export function usePersisted<T>(key: string, initial: T): [T, (v: T | ((p: T) => T)) => void, () => void] {
+  const [v, setV] = useState<T>(() => { const raw = S().drafts[key]; if (raw == null) return initial; try { return JSON.parse(raw) as T; } catch { return initial; } });
+  const set = (x: T | ((p: T) => T)) => setV((prev) => { const next = typeof x === 'function' ? (x as (p: T) => T)(prev) : x; update((s) => { s.drafts[key] = JSON.stringify(next); }, { silent: true }); return next; });
+  const clear = () => { setV(initial); update((s) => { delete s.drafts[key]; }, { silent: true }); };
+  return [v, set, clear];
+}
 export function useDraft(key: string, initial = ''): [string, (v: string) => void, () => void] {
   const [v, setV] = useState<string>(() => S().drafts[key] ?? initial);
   const set = (x: string) => { setV(x); update((s) => { s.drafts[key] = x; }, { silent: true }); };
@@ -93,10 +120,10 @@ export function useDraft(key: string, initial = ''): [string, (v: string) => voi
   return [v, set, clear];
 }
 
-export function DraftArea({ k, placeholder, rows = 3, value, onChange, onEnter }: { k?: string; placeholder?: string; rows?: number; value?: string; onChange?: (v: string) => void; onEnter?: () => void }) {
+export function DraftArea({ k, id, placeholder, rows = 3, value, onChange, onEnter, label }: { k?: string; id?: string; placeholder?: string; rows?: number; value?: string; onChange?: (v: string) => void; onEnter?: () => void; label?: string }) {
   return (
     <div className="row nowrap top" style={{ gap: 6 }}>
-      <textarea rows={rows} placeholder={placeholder} value={value} onChange={(e) => onChange?.(e.target.value)} onKeyDown={(e) => { if (onEnter && e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); onEnter(); } }} data-draft={k} />
+      <textarea id={id} aria-label={label} rows={rows} placeholder={placeholder} value={value} onChange={(e) => onChange?.(e.target.value)} onKeyDown={(e) => { if (onEnter && e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); onEnter(); } }} data-draft={k} />
       {onChange && <MicButton onText={(tx) => onChange(((value || '') + ' ' + tx).trim())} />}
     </div>
   );

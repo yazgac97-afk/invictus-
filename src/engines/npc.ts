@@ -96,11 +96,36 @@ const BANK: Record<string, T> = {
   natural: { tr: ['Neyse, ben şuraya bakayım. Sohbet güzeldi!', 'Arkadaşım geldi, iyi günler!'], en: ['Anyway, I\'ll go check that out. Nice chatting!', 'My friend just arrived — have a good one!'] },
 };
 const BACK: T = { tr: ['Siz?', 'Siz ne düşünüyorsunuz?', 'Peki sizi buraya ne getirdi?', 'Siz daha önce geldiniz mi?', 'Sizin favoriniz ne?'], en: ['You?', 'What do you think?', 'What brought you here?', 'Have you been before?', 'What\'s your favourite?'] };
-const OBS: Record<'high' | 'mid' | 'low', T> = {
-  high: { tr: ['Sana döndü, cevabı uzun ve bir soru sordu.', 'Göz teması kurdu, gülümsedi ve sohbeti sürdürdü.'], en: ['Turned towards you, gave a longer answer and asked a question.', 'Made eye contact, smiled and kept the conversation going.'] },
-  mid: { tr: ['Kısa ve kibar cevap verdi, soru sormadı.', 'Cevap verdi, ardından kısa bir sessizlik oldu.'], en: ['Answered briefly and politely, no question back.', 'Answered, then there was a short pause.'] },
-  low: { tr: ['Çok kısa cevap verdi ve dikkatini yeniden kendi işine verdi.', 'Telefonuna baktı.'], en: ['Answered very briefly and returned to what they were doing.', 'Looked at their phone.'] },
-};
+/**
+ * Observation for ONE character turn, derived only from that turn's own text and ending reason.
+ * 0.2 picked a sentence from a generic warmth bank, so a closing "İyi günler." could be labelled
+ * "gave a longer answer and asked a question" — a claim about a different kind of turn. Now every
+ * statement here is checkable against the message it sits under: length, whether it contains a
+ * question, explicit stage directions written in brackets, and how the turn ended.
+ */
+export function describeTurn(text: string, reason: NpcReply['reason'] | undefined, lang: Lang): string {
+  const tr = lang === 'tr';
+  const stage = [...text.matchAll(/\(([^)]{2,80})\)/g)].map((m) => m[1].trim());
+  const spoken = text.replace(/\([^)]*\)/g, ' ').replace(/\s+/g, ' ').trim();
+  const words = spoken ? spoken.split(' ').length : 0;
+  const asks = /\?/.test(spoken);
+  const parts: string[] = [];
+  if (reason === 'boundary') parts.push(tr ? 'Net bir sınır koydu ve sohbeti bitirdi.' : 'Set a clear boundary and ended the conversation.');
+  else if (reason === 'goodbye') parts.push(tr ? 'Vedalaşmana karşılık verdi; sohbet kapandı.' : 'Returned your goodbye; the conversation closed.');
+  else if (reason === 'accepted') parts.push(tr ? 'Önerini kabul etti.' : 'Accepted your suggestion.');
+  else if (reason === 'busy') parts.push(tr ? 'Gitmesi gerektiğini söyledi ve sohbeti bitirdi.' : 'Said they had to go and ended the conversation.');
+  else if (reason === 'natural') parts.push(tr ? 'Sohbeti kendisi kapattı.' : 'Closed the conversation themselves.');
+  else if (reason === 'not-interested') parts.push(tr ? 'Şu an sohbete devam etmeyeceğini belirtti.' : 'Indicated they won\'t continue chatting right now.');
+  if (!reason || reason === 'not-interested') {
+    if (words === 0) parts.push(tr ? 'Sözlü cevap vermedi.' : 'Gave no spoken answer.');
+    else {
+      const len = words <= 4 ? (tr ? 'Çok kısa' : 'A very short') : words <= 12 ? (tr ? 'Kısa' : 'A short') : (tr ? 'Uzun' : 'A longer');
+      parts.push(tr ? `${len} cevap verdi (${words} kelime); ${asks ? 'sana bir soru sordu' : 'soru sormadı'}.` : `${len} answer (${words} words); ${asks ? 'asked you a question' : 'no question back'}.`);
+    }
+  }
+  if (stage.length) parts.push((tr ? 'Metindeki eylem: ' : 'Action in the text: ') + stage.join('; ') + '.');
+  return parts.join(' ');
+}
 
 function fill(tpl: string, lang: Lang, env: Env, st: NpcState, r: () => number, p: Persona) {
   const topic = env.topics[(st.topicIdx + st.turns) % env.topics.length][lang];
@@ -119,7 +144,8 @@ export function npcRespond(text: string, st0: NpcState, p: Persona, env: Env, la
   const end = (key: string, reason: NpcReply['reason'], tier: NpcReply['tier'] = 'mid'): { reply: NpcReply; state: NpcState } => {
     st.ended = true;
     st.turns++;
-    return { reply: { text: pick(BANK[key][lang], r), observable: pick(OBS[tier][lang], r), intent, tier, ended: true, reason }, state: st };
+    const text = pick(BANK[key][lang], r);
+    return { reply: { text, observable: describeTurn(text, reason, lang), intent, tier, ended: true, reason }, state: st };
   };
   if (st.ended) return { reply: { text: '', observable: '', intent, tier: 'low', ended: true }, state: st };
   if (intent === 'pushy') return end('boundary', 'boundary', 'low');
@@ -137,9 +163,10 @@ export function npcRespond(text: string, st0: NpcState, p: Persona, env: Env, la
   if (intent === 'invite') {
     const ready = st.turns >= 3 && st.openness >= 0.68 && !st.offDay && r() < 0.65;
     st.turns++;
-    if (ready) { st.ended = true; return { reply: { text: pick(BANK['invite-accept'][lang], r), observable: pick(OBS.high[lang], r), intent, tier: 'high', ended: true, reason: 'accepted' }, state: st }; }
+    if (ready) { st.ended = true; const text = pick(BANK['invite-accept'][lang], r); return { reply: { text, observable: describeTurn(text, 'accepted', lang), intent, tier: 'high', ended: true, reason: 'accepted' }, state: st }; }
     st.declined = true;
-    return { reply: { text: pick(BANK['invite-decline'][lang], r), observable: pick(OBS.mid[lang], r), intent, tier: 'mid', ended: false, reason: 'not-interested' }, state: st };
+    const text = pick(BANK['invite-decline'][lang], r);
+    return { reply: { text, observable: describeTurn(text, 'not-interested', lang), intent, tier: 'mid', ended: false, reason: 'not-interested' }, state: st };
   }
   if (st.turns >= st.leaveAt) return end(p.busy > 0.5 ? 'busy' : 'natural', p.busy > 0.5 ? 'busy' : 'natural', st.openness > 0.6 ? 'high' : 'mid');
 
@@ -150,7 +177,7 @@ export function npcRespond(text: string, st0: NpcState, p: Persona, env: Env, la
   let text2 = fill(tpl, lang, env, st, r, p);
   if (tier !== 'low' && p.talk > 0.85 && r() < 0.6) text2 += ' ' + (lang === 'tr' ? `Bu arada ${env.topics[(st.topicIdx + 1) % env.topics.length].tr} konusunda da söyleyeceklerim var, uzun hikâye!` : `By the way, I have thoughts on ${env.topics[(st.topicIdx + 1) % env.topics.length].en} too — long story!`);
   st.turns++;
-  return { reply: { text: text2, observable: pick(OBS[tier][lang], r), intent, tier, ended: false }, state: st };
+  return { reply: { text: text2, observable: describeTurn(text2, undefined, lang), intent, tier, ended: false }, state: st };
 }
 
 /** Objective transcript metrics for replay & analysis (no judgement about the other person's mind). */

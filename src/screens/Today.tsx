@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { CheckCircle2, Circle, GripVertical, EyeOff, Eye, Settings2, Play, ArrowRight, ClipboardCheck, LifeBuoy, Scale, NotebookPen, Target, Bot, Sparkles } from 'lucide-react';
+import { CheckCircle2, Circle, GripVertical, EyeOff, Eye, Settings2, Play, ArrowRight, ClipboardCheck, LifeBuoy, Scale, NotebookPen, Target, Bot, Sparkles, ChevronDown, ChevronUp, MoreHorizontal, Dumbbell, RotateCcw, Undo2 } from 'lucide-react';
+import { weekSummary } from '../engines/summary';
 import { dailySeries, mean } from '../engines/stats';
 import { MODULES, GOALS } from '../core/modules';
 import { S, update, useStore, type DayMode } from '../core/store';
@@ -19,7 +20,8 @@ const MODES: [DayMode, string, string, string, string][] = [
   ['deep', 'Derin · 45 dk', 'Deep · 45 min', 'Ders, düşünce analizi, iç eleştirmen, ileri simülasyon, deney tasarımı.', 'Lesson, thought analysis, inner critic, advanced sim, experiment design.'],
   ['recovery', 'Toparlanma', 'Recovery', 'Zor günler için hafif ve nazik bir program.', 'A light, gentle plan for hard days.'],
 ];
-const CARD_IDS = ['plan', 'state', 'challenge', 'critic', 'sim', 'relief', 'activity', 'reflection', 'weekly', 'notes', 'continue'];
+const DEFAULT_CARDS = ['state', 'challenge', 'critic', 'sim', 'relief', 'activity', 'reflection', 'weekly', 'notes', 'continue'];
+const CARD_IDS = DEFAULT_CARDS; // 'plan' now lives inside the next-step panel; old saved orders that contain it are simply ignored
 
 export default function Today() {
   const s = useStore();
@@ -35,29 +37,33 @@ export default function Today() {
   const act = pick(ACTIVITIES, r);
   const phase = currentPhase(s);
   const pday = programDay(s);
-  const weekAgo = Date.now() - 7 * 86400000;
-  const week = {
-    acted: s.exposures.filter((e) => e.ts > weekAgo && (e.status === 'done' || e.status === 'partial')).length + s.missions.filter((m) => m.ts > weekAgo && m.status === 'done').length,
-    exps: s.experiments.filter((e) => e.ts > weekAgo).length,
-    sims: s.sims.filter((x) => x.ts > weekAgo).length,
-    days: new Set([...s.checkins, ...s.games, ...s.thoughts].filter((x) => x.ts > weekAgo).map((x) => dayKey(x.ts))).size,
-  };
+  const wk = weekSummary(s);
   const now = Date.now();
   const series = (key: 'anxiety' | 'mood', days: number, end = now) => dailySeries(s.checkins, (c) => c.values[key], new Date(end - (days - 1) * 86400000).setHours(0, 0, 0, 0), end).map((p) => p.v);
   const anx14 = series('anxiety', 14), mood14 = series('mood', 14);
   const avg = (a: (number | null)[]) => mean(a.filter((x): x is number => x != null));
   const anxNow = avg(anx14.slice(-7)), anxPrev = avg(anx14.slice(0, -7)), moodNow = avg(mood14.slice(-7));
-  const next = plan.find((p) => !p.done);
+  const skipKey = 'plan-skip-' + dayKey();
+  const skipped = new Set((s.drafts[skipKey] || '').split(',').filter(Boolean));
+  const next = plan.find((p) => !p.done && !skipped.has(p.id)) || null;
+  const [showPlan, setShowPlan] = useState(false);
+  const [notNow, setNotNow] = useState(false);
+  const [more, setMore] = useState(false);
+  const [pendingMode, setPendingMode] = useState<DayMode | null>(null);
+  const recoveryDeclined = s.drafts['recovery-declined'] === dayKey();
+  const criticDraft = (s.drafts['critic-text'] || '').trim();
+  const skip = (id: string) => update((st) => { st.drafts[skipKey] = [...skipped, id].join(','); });
+  const unskip = () => update((st) => { delete st.drafts[skipKey]; });
   const focusMods = MODULES.filter((m) => m.goal && s.settings.focus.includes(m.goal)).slice(0, 6);
   const QUICK: [string, typeof Bot, string, string, string][] = [
     ['/checkin', ClipboardCheck, 'Check-in', 'Check-in', '1 dk'], ['/calm', LifeBuoy, 'Hızlı destek', 'Quick support', '1–5 dk'], ['/critic', Scale, 'Düşünce kaydı', 'Thought record', '5 dk'],
-    ['/journal?daily=1', NotebookPen, 'Günün notu', 'Daily note', '2 dk'], ['/missions?id=' + mission.id, Target, 'Günün görevi', 'Mission', `${mission.minutes || 1} dk`], ['/coach', Bot, 'AI koç', 'AI coach', ''],
+    ['/journal?daily=1', NotebookPen, 'Günün notu', 'Daily note', '2 dk'],
   ];
+  const MORE: [string, typeof Bot, string, string][] = [['/missions?id=' + mission.id, Target, 'Günün görevi', 'Today\'s mission'], ['/coach', Bot, 'AI Koç', 'AI Coach'], ['/train', Dumbbell, 'Antrenman merkezi', 'Training hub']];
   const order = [...s.settings.dashOrder.filter((id) => CARD_IDS.includes(id)), ...CARD_IDS.filter((id) => !s.settings.dashOrder.includes(id))];
   const hidden = new Set(s.settings.dashHidden);
   const move = (from: string, to: string) => update((st) => { const o = [...order]; const i = o.indexOf(from), j = o.indexOf(to); o.splice(i, 1); o.splice(j, 0, from); st.settings.dashOrder = o; });
-  const hour = new Date().getHours();
-  const greet = hour < 12 ? t('Günaydın', 'Good morning') : hour < 18 ? t('İyi günler', 'Good afternoon') : t('İyi akşamlar', 'Good evening');
+  const shift = (id: string, d: -1 | 1) => { const i = order.indexOf(id), j = i + d; if (j >= 0 && j < order.length) move(id, order[j]); };
 
   const cards: Record<string, { title: string; body: JSX.Element; wide?: boolean }> = {
     plan: { title: t('Bugünkü psikolojik antrenman', 'Today\'s psychological training'), wide: true, body: (
@@ -92,7 +98,7 @@ export default function Today() {
       <div className="col"><span className="muted small">{t('Günün kısa notu: ne yaptım, ne öğrendim? Birkaç dakika yeter.', 'A short daily note: what did I do, what did I learn? A few minutes is enough.')}</span><Btn size="sm" onClick={() => go('/journal?daily=1')}>{t('Günlük notu aç', 'Open daily note')}</Btn></div>) },
     weekly: { title: t('Haftalık ilerleme', 'Weekly progress'), body: (
       <div className="col" style={{ gap: 4 }}>
-        <div className="kv"><dt>{t('Korkuya rağmen eylem', 'Acted despite fear')}</dt><dd>{week.acted}</dd><dt>{t('Davranışsal deney', 'Experiments')}</dt><dd>{week.exps}</dd><dt>{t('Simülasyon', 'Simulations')}</dt><dd>{week.sims}</dd><dt>{t('Pratik yapılan gün', 'Days practised')}</dt><dd>{week.days}/7</dd></div>
+        <div className="kv"><dt>{t('Korkuya rağmen eylem (gerçek hayat)', 'Acted despite fear (real life)')}</dt><dd>{wk.real.total}</dd><dt>{t('Tasarlanan deney', 'Experiments designed')}</dt><dd>{wk.experimentsDesigned}</dd><dt>{t('Simülasyon (ayrı sayılır)', 'Simulations (counted separately)')}</dt><dd>{wk.sims}</dd><dt>{t('Pratik yapılan gün', 'Days practised')}</dt><dd>{wk.practiceDays}/7</dd></div>
         <span className="dim small">{t('Seri (streak) tutulmaz; ara vermek ilerlemeyi silmez.', 'No streaks; taking a break doesn\'t erase progress.')}</span>
         <Btn size="sm" onClick={() => go('/weekly')}>{t('Haftalık rapor', 'Weekly report')}</Btn>
       </div>) },
@@ -102,69 +108,124 @@ export default function Today() {
       <div className="col"><span>{s.last.label}</span><span className="dim">{fmtDate(s.last.ts, true)}</span><Btn size="sm" onClick={() => go(s.last!.route)}>{t('Devam et', 'Continue')}</Btn></div>) : <span className="muted small">{t('İlk egzersizinden sonra burada görünecek.', 'Appears after your first exercise.')}</span> },
   };
 
+  const modeInfo = MODES.find((m) => m[0] === mode)!;
+  const realBreakdown = [
+    wk.real.exposures && `${wk.real.exposures} ${t('maruz kalma', 'exposure')}`,
+    wk.real.missions && `${wk.real.missions} ${t('görev', 'mission')}`,
+    wk.real.experiments && `${wk.real.experiments} ${t('deney', 'experiment')}`,
+  ].filter(Boolean).join(' · ');
+
   return (
     <div className="wrap">
-      <div className="row between top">
-        <div><h1>{greet}</h1><p className="muted">{fmtDate(Date.now())} · {t('Korkuyu yok etmek değil; onun varlığında özgürce hareket edebilmek.', 'Not eliminating fear — becoming free to act in its presence.')}</p></div>
-        <Btn kind="ghost" size="sm" onClick={() => setCustomize(!customize)}><Settings2 />{customize ? t('Bitti', 'Done') : t('Düzenle', 'Customize')}</Btn>
+      <div className="row between top pagehead">
+        <div><h1>{t('Bugün', 'Today')}</h1><p className="muted" style={{ margin: 0 }}>{fmtDate(Date.now())}</p></div>
+        <Btn kind="ghost" size="sm" onClick={() => setCustomize(!customize)} aria-pressed={customize}><Settings2 />{customize ? t('Düzenlemeyi bitir', 'Finish editing') : t('Düzenle', 'Customize')}</Btn>
       </div>
 
-      {!s.dayZero.done && (
-        <Card className="p2" style={{ marginBottom: 14, borderColor: 'var(--acc)' }}>
-          <div className="row between"><div><h3>{t('Gün Sıfır protokolü · 20 dakika', 'Day Zero protocol · 20 minutes')}</h3><span className="muted">{t('Sadece anket değil: kendi korku döngünü gör, bir simülasyon yap ve küçük bir gerçek hayat adımı seç.', 'Not just surveys: see your fear loop, do a simulation and choose one small real-life step.')}</span></div><Btn kind="pri" onClick={() => go('/day-zero')}>{s.dayZero.step ? t('Devam et', 'Continue') : t('Başla', 'Start')}</Btn></div>
-        </Card>
-      )}
-
-      <div className="hero">
-        <div className="hero-main">
+      <section className="hero" aria-labelledby="next-step-title">
+        <div className="hero-top">
           <span className="eyebrow">{next ? t('Sıradaki adım', 'Your next step') : t('Bugünkü plan tamam', 'Today\'s plan is done')}</span>
-          {next ? <>
-            <h2 style={{ margin: '4px 0 2px' }}>{tx(next.title)}</h2>
-            <p className="muted small" style={{ margin: 0 }}>{tx(next.why)}</p>
-            <div className="row" style={{ marginTop: 12 }}><Btn kind="pri" onClick={() => go(next.route)}><Play size={16} />{t('Başla', 'Start')} · {next.minutes} {t('dk', 'min')}</Btn><Btn kind="ghost" size="sm" onClick={() => document.getElementById('plan-card')?.scrollIntoView({ behavior: 'smooth' })}>{t('Tüm plan', 'Full plan')}</Btn></div>
-          </> : <>
-            <p className="muted" style={{ margin: '6px 0 0' }}>{t('İstersen kısa bir değerlendirme yaz ya da serbest antrenman yap. Dinlenmek de geçerli bir seçim.', 'Write a short reflection or do some free training if you like. Resting is a valid choice too.')}</p>
-            <div className="row" style={{ marginTop: 12 }}><Btn onClick={() => go('/journal?daily=1')}>{t('Günün notu', 'Daily note')}</Btn><Btn onClick={() => go('/train')}>{t('Antrenman merkezi', 'Training hub')}</Btn></div>
-          </>}
+          <span className="tag" aria-label={t(`${done} / ${plan.length} adım tamamlandı`, `${done} of ${plan.length} steps done`)}>{done} / {plan.length} {t('adım', 'steps')}</span>
         </div>
-        <div className="hero-ring"><Ring v={done / Math.max(1, plan.length)} size={86} /><span className="ringlbl"><strong>{done}/{plan.length}</strong><span className="dim">{t('adım', 'steps')}</span></span></div>
+        {next ? <>
+          <h2 id="next-step-title" className="hero-title">{tx(next.title)}</h2>
+          <p className="hero-why"><span className="dim">≈ {next.minutes} {t('dk', 'min')} ·</span> {tx(next.why)}</p>
+          <div className="row hero-actions">
+            <Btn kind="pri" size="lg" onClick={() => go(next.route)}><Play size={16} />{t('Başla', 'Start')} · {next.minutes} {t('dk', 'min')}</Btn>
+            {criticDraft && next.route !== '/critic' && <Btn onClick={() => go('/critic')}><Undo2 size={16} />{t('Düşünce taslağına dön', 'Back to your thought draft')}</Btn>}
+            <Btn kind="ghost" onClick={() => setNotNow(!notNow)} aria-expanded={notNow}>{t('Şu an uygun değilim', 'Not right now')}</Btn>
+          </div>
+          {notNow && <div className="notnow" role="group" aria-label={t('Diğer seçenekler', 'Other options')}>
+            <Btn size="sm" onClick={() => go('/calm?d=90')}><LifeBuoy size={15} />{t('90 sn hızlı destek', '90-sec quick support')}</Btn>
+            {mode !== 'recovery' && <Btn size="sm" onClick={() => { setPendingMode('recovery'); setNotNow(false); }}>{t('Daha hafif bir plan (Toparlanma)', 'A lighter plan (Recovery)')}</Btn>}
+            <Btn size="sm" kind="ghost" onClick={() => { skip(next.id); setNotNow(false); }}>{t('Bu adımı bugün atla', 'Skip this step today')}</Btn>
+            <span className="dim small">{t('Atlanan adım yapılmış sayılmaz; istediğinde geri alabilirsin.', 'A skipped step isn\'t counted as done; you can undo it any time.')}</span>
+          </div>}
+        </> : <>
+          <p className="hero-why">{t('İstersen günün notunu yaz. Dinlenmek de geçerli bir seçim.', 'Write today\'s note if you like. Resting is a valid choice too.')}</p>
+          <div className="row hero-actions"><Btn kind="pri" onClick={() => go('/journal?daily=1')}><NotebookPen size={16} />{t('Günün notunu yaz', 'Write today\'s note')}</Btn><Btn onClick={() => go('/train')}>{t('Serbest antrenman', 'Free practice')}</Btn></div>
+        </>}
+        <button className="linkbtn" onClick={() => setShowPlan(!showPlan)} aria-expanded={showPlan}>{showPlan ? <ChevronUp size={15} /> : <ChevronDown size={15} />}{showPlan ? t('Planı gizle', 'Hide plan') : t('Tüm planı göster', 'Show full plan')} · ≈ {plan.reduce((n, p) => n + p.minutes, 0)} {t('dk', 'min')}</button>
+        {showPlan && <ol className="planlist">
+          {plan.map((p) => (
+            <li key={p.id}>
+              <button className="navb" onClick={() => go(p.route)}>
+                {p.done ? <CheckCircle2 color="var(--ok)" aria-label={t('Tamamlandı', 'Done')} /> : <Circle aria-hidden />}
+                <span className="grow"><strong>{tx(p.title)}</strong> <span className="dim">· {p.minutes} {t('dk', 'min')}</span>{skipped.has(p.id) && !p.done && <span className="tag" style={{ marginLeft: 6 }}>{t('Bugün atlandı', 'Skipped today')}</span>}<br /><span className="dim">{tx(p.why)}</span></span>
+                <ArrowRight size={16} aria-hidden />
+              </button>
+            </li>
+          ))}
+          {skipped.size > 0 && <li><button className="linkbtn" onClick={unskip}><RotateCcw size={14} />{t('Atlananları geri al', 'Undo skips')}</button></li>}
+        </ol>}
+      </section>
+
+      <div className="quickrow" role="group" aria-label={t('Hızlı eylemler', 'Quick actions')}>
+        {QUICK.map(([to, I, tr, en, d]) => <button key={to} className="qa" onClick={() => go(to)}><I size={18} aria-hidden /><span>{t(tr, en)}</span>{d && <span className="dim">{d}</span>}</button>)}
+        <div className="qa-more">
+          <button className="qa" onClick={() => setMore(!more)} aria-expanded={more} aria-haspopup="menu"><MoreHorizontal size={18} aria-hidden /><span>{t('Diğer eylemler', 'More actions')}</span></button>
+          {more && <div className="menu" role="menu">{MORE.map(([to, I, tr, en]) => <button key={to} role="menuitem" onClick={() => { setMore(false); go(to); }}><I size={16} aria-hidden />{t(tr, en)}</button>)}</div>}
+        </div>
       </div>
 
-      <div className="quick">
-        {QUICK.map(([to, I, tr, en, d]) => <button key={to} className="qa" onClick={() => go(to)}><I size={20} /><span>{t(tr, en)}</span>{d && <span className="dim">{d}</span>}</button>)}
-      </div>
+      <section className="modepick" aria-labelledby="mode-h">
+        <h3 id="mode-h" className="sr-only">{t('Günlük mod', 'Daily mode')}</h3>
+        <div className="seg modes" role="radiogroup" aria-label={t('Günlük mod', 'Daily mode')}>
+          {MODES.map(([m, tr, en, dtr, den]) => <button key={m} role="radio" aria-checked={mode === m} className={mode === m ? 'on' : ''} onClick={() => m !== mode && setPendingMode(m)}><strong>{t(tr, en)}</strong><span>{t(dtr, den)}</span></button>)}
+        </div>
+        {pendingMode && <Note>
+          {t(`Planı "${MODES.find((x) => x[0] === pendingMode)![1]}" moduna geçirelim mi? Bugün yaptıkların korunur; atlanan adımlar yapılmış sayılmaz.`, `Switch the plan to "${MODES.find((x) => x[0] === pendingMode)![2]}"? What you did today is kept; skipped steps don't count as done.`)}
+          <div className="row" style={{ marginTop: 8 }}><Btn size="sm" kind="pri" onClick={() => { update((st) => { st.settings.dayMode = pendingMode; }); setPendingMode(null); }}>{t('Modu değiştir', 'Change mode')}</Btn><Btn size="sm" kind="ghost" onClick={() => setPendingMode(null)}>{t('Vazgeç', 'Cancel')}</Btn></div>
+        </Note>}
+        {!pendingMode && suggestRecovery(s) && mode !== 'recovery' && !recoveryDeclined && <Note kind="violet">{t('Bugünkü check-in enerjinin veya ruh halinin düşük olduğunu gösteriyor. İstersen Toparlanma moduna geçebilirsin; bu bir geri adım değil.', 'Today\'s check-in shows low energy or mood. You can switch to Recovery mode — that\'s not a step back.')}
+          <div className="row" style={{ marginTop: 8 }}><Btn size="sm" onClick={() => setPendingMode('recovery')}>{t('Toparlanma moduna geç', 'Switch to Recovery')}</Btn><Btn size="sm" kind="ghost" onClick={() => update((st) => { st.drafts['recovery-declined'] = dayKey(); })}>{t('Bugün böyle kalsın', 'Keep today as is')}</Btn></div></Note>}
+        <p className="dim small" style={{ margin: '6px 0 0' }}>{t('Seçili mod', 'Selected mode')}: {t(modeInfo[1], modeInfo[2])}</p>
+      </section>
 
-      <div className="kpis">
-        <div className="kpi"><span className="dim">{t('Pratik yapılan gün · 7g', 'Days practised · 7d')}</span><strong>{week.days}<small>/7</small></strong><div className="dots7">{Array.from({ length: 7 }, (_, i) => { const dk = dayKey(now - (6 - i) * 86400000); const on = [...s.checkins, ...s.games, ...s.thoughts].some((x) => dayKey(x.ts) === dk); return <span key={i} className={cx(on && 'on')} />; })}</div></div>
-        <div className="kpi"><span className="dim">{t('Korkuya rağmen eylem · 7g', 'Acted despite fear · 7d')}</span><strong>{week.acted}</strong><span className="dim small">{week.exps} {t('deney', 'experiments')} · {week.sims} {t('simülasyon', 'sims')}</span></div>
-        <div className="kpi"><span className="dim">{t('Ort. kaygı · 7g', 'Avg anxiety · 7d')}</span><strong>{anxNow == null ? '—' : Math.round(anxNow)}</strong>
-          <span className="dim small">{anxNow != null && anxPrev != null ? (Math.round(anxNow - anxPrev) === 0 ? t('önceki 7 günle aynı', 'same as previous 7 days') : `${anxNow < anxPrev ? '↓' : '↑'} ${Math.abs(Math.round(anxNow - anxPrev))} ${t('önceki 7 güne göre', 'vs previous 7 days')}`) : t('karşılaştırma için veri az', 'not enough data to compare')}</span>
-          <Spark vals={anx14} color="var(--warn)" /></div>
-        <div className="kpi"><span className="dim">{t('Ort. ruh hali · 7g', 'Avg mood · 7d')}</span><strong>{moodNow == null ? '—' : Math.round(moodNow)}</strong><span className="dim small">{t('Son 14 gün', 'Last 14 days')}</span><Spark vals={mood14} color="var(--teal)" /></div>
-      </div>
+      <section className="weekpanel" aria-label={t('Son 7 gün', 'Last 7 days')}>
+        <div className="wk">
+          <span className="dim">{t('Pratik yapılan gün · son 7 gün', 'Days practised · last 7 days')}</span>
+          <strong>{wk.practiceDays}<small> / 7</small></strong>
+          <div className="dots7" aria-hidden>{wk.dayKeys.map((k) => <span key={k} className={cx(wk.practiced.has(k) && 'on')} title={k} />)}</div>
+        </div>
+        <div className="wk">
+          <span className="dim">{t('Korkuya rağmen eylem · gerçek hayat', 'Acted despite fear · real life')}</span>
+          <strong>{wk.real.total}</strong>
+          <span className="dim small">{realBreakdown || t('Bu hafta henüz yok', 'None yet this week')}</span>
+        </div>
+        <div className="wk">
+          <span className="dim">{t('Simülasyon (ayrı sayılır)', 'Simulations (counted separately)')}</span>
+          <strong>{wk.sims}</strong>
+          <span className="dim small">{t('Uygulama içi prova', 'In-app rehearsal')}</span>
+        </div>
+        <div className="wk">
+          <span className="dim">{t('Ort. kaygı / ruh hali · 7g', 'Avg anxiety / mood · 7d')}</span>
+          <strong>{anxNow == null ? '—' : Math.round(anxNow)}<small> / {moodNow == null ? '—' : Math.round(moodNow)}</small></strong>
+          <span className="dim small">{anxNow != null && anxPrev != null ? `${t('Kaygı, önceki 7 gün', 'Anxiety, previous 7 days')}: ${Math.round(anxPrev)}` : t('Karşılaştırma için veri az', 'Not enough data to compare')}</span>
+          <Spark vals={anx14} color="var(--tx2)" /><span className="sr-only">{t('Öznel değerler; olduğu gibi gösterilir.', 'Subjective values, shown as recorded.')}</span>
+        </div>
+      </section>
+
+      {!s.dayZero.done && <p className="dim small" style={{ margin: '0 0 12px' }}>{t('İlk günlerin mi?', 'Just getting started?')} <button className="linkbtn" onClick={() => go('/day-zero')}>{s.dayZero.step ? t('Gün Sıfır protokolüne devam et', 'Continue the Day Zero protocol') : t('Gün Sıfır protokolü · 20 dk', 'Day Zero protocol · 20 min')}</button></p>}
 
       {focusMods.length > 0 && <div className="focusrow">
-        <span className="dim small"><Sparkles size={14} style={{ verticalAlign: -2 }} /> {t('Odak alanların için', 'For your focus areas')} ({s.settings.focus.map((g) => { const G = GOALS.find((x) => x[0] === g); return G ? t(G[1], G[2]) : g; }).join(', ')}):</span>
-        {focusMods.map((m) => { const I = m.icon; return <button key={m.path} className="chip" onClick={() => go('/' + m.path)}><I size={14} />{t(...m.label)}</button>; })}
+        <span className="dim small"><Sparkles size={14} style={{ verticalAlign: -2 }} aria-hidden /> {t('Odak alanların için', 'For your focus areas')}:</span>
+        {focusMods.map((m) => { const I = m.icon; return <button key={m.path} className="chip" onClick={() => go('/' + m.path)}><I size={14} aria-hidden />{t(...m.label)}</button>; })}
       </div>}
 
-      <div className="row" style={{ marginBottom: 12 }}>
-        <span className="dim small">{t('Bugünkü mod:', 'Today\'s mode:')}</span>
-        {MODES.map(([m, tr, en, dtr, den]) => <Chip key={m} on={mode === m} onClick={() => update((st) => { st.settings.dayMode = m; })} title={t(dtr, den)}>{t(tr, en)}</Chip>)}
-      </div>
-      {suggestRecovery(s) && mode !== 'recovery' && <div style={{ marginBottom: 12 }}><Note kind="violet">{t('Bugünkü check-in enerjinin veya ruh halinin düşük olduğunu gösteriyor. İstersen Toparlanma moduna geçebilirsin; bu bir geri adım değil.', 'Today\'s check-in shows low energy or mood. You can switch to Recovery mode — that\'s not a step back.')} <Btn size="sm" onClick={() => update((st) => { st.settings.dayMode = 'recovery'; })}>{t('Toparlanma moduna geç', 'Switch to Recovery')}</Btn></Note></div>}
-      {phase ? <div className="dim" style={{ marginBottom: 12 }}>{t('90 günlük program', '90-day program')} · {t('Gün', 'Day')} {pday} · {tx(phase.title)} <button className="btn ghost sm" onClick={() => go('/program')}>{t('Programı aç', 'Open program')}</button></div>
-        : <div className="dim" style={{ marginBottom: 12 }}>{t('İsteğe bağlı 90 günlük uyarlanabilir program henüz başlatılmadı.', 'The optional 90-day adaptive program hasn\'t been started.')} <button className="btn ghost sm" onClick={() => go('/program')}>{t('İncele', 'Explore')}</button></div>}
+      {phase ? <div className="dim small" style={{ marginBottom: 12 }}>{t('90 günlük program', '90-day program')} · {t('Gün', 'Day')} {pday} · {tx(phase.title)} <button className="linkbtn" onClick={() => go('/program')}>{t('Programı aç', 'Open program')}</button></div>
+        : null}
 
+      {customize && <div className="row" style={{ marginBottom: 10 }}><span className="dim small">{t('Kartları sürükleyerek veya oklarla sırala, gözle gizle.', 'Reorder by dragging or with the arrows; hide with the eye.')}</span><Btn size="sm" kind="ghost" onClick={() => update((st) => { st.settings.dashOrder = [...DEFAULT_CARDS]; st.settings.dashHidden = []; })}><RotateCcw size={14} />{t('Varsayılana dön', 'Reset to default')}</Btn></div>}
       <div className="grid">
         {order.filter((id) => customize || !hidden.has(id)).map((id) => {
           const c = cards[id];
           return (
-            <Card key={id} id={id + '-card'} className={hidden.has(id) ? 'flat' : ''} style={{ gridColumn: c.wide ? '1 / -1' : undefined, opacity: hidden.has(id) ? 0.5 : 1 }}
+            <Card key={id} id={id + '-card'} className={hidden.has(id) ? 'flat' : ''} style={{ opacity: hidden.has(id) ? 0.5 : 1 }}
               draggable={customize} onDragStart={() => setDragId(id)} onDragOver={(e) => customize && e.preventDefault()} onDrop={() => { if (dragId && dragId !== id) move(dragId, id); setDragId(null); }}>
               <div className="row between" style={{ marginBottom: 6 }}>
                 <h3 style={{ margin: 0 }}>{c.title}</h3>
-                {customize && <div className="row" style={{ gap: 2 }}><GripVertical size={16} className="dim" style={{ cursor: 'grab' }} /><button className="iconbtn" onClick={() => update((st) => { st.settings.dashHidden = hidden.has(id) ? st.settings.dashHidden.filter((x) => x !== id) : [...st.settings.dashHidden, id]; })} title={t('Gizle/göster', 'Hide/show')}>{hidden.has(id) ? <Eye size={16} /> : <EyeOff size={16} />}</button></div>}
+                {customize && <div className="row" style={{ gap: 2 }}><GripVertical size={16} className="dim" style={{ cursor: 'grab' }} aria-hidden /><button className="iconbtn" onClick={() => shift(id, -1)} disabled={order.indexOf(id) === 0} aria-label={t('Yukarı taşı', 'Move up') + ': ' + c.title}><ChevronUp size={16} /></button><button className="iconbtn" onClick={() => shift(id, 1)} disabled={order.indexOf(id) === order.length - 1} aria-label={t('Aşağı taşı', 'Move down') + ': ' + c.title}><ChevronDown size={16} /></button><button className="iconbtn" onClick={() => update((st) => { st.settings.dashHidden = hidden.has(id) ? st.settings.dashHidden.filter((x) => x !== id) : [...st.settings.dashHidden, id]; })} title={t('Gizle/göster', 'Hide/show')} aria-label={(hidden.has(id) ? t('Göster', 'Show') : t('Gizle', 'Hide')) + ': ' + c.title}>{hidden.has(id) ? <Eye size={16} /> : <EyeOff size={16} />}</button></div>}
               </div>
               {c.body}
             </Card>
@@ -173,16 +234,6 @@ export default function Today() {
       </div>
       <p className="dim small" style={{ marginTop: 18 }}>{t('INVICTUS bir beceri geliştirme aracıdır; teşhis koymaz, tedavi vaat etmez ve profesyonel psikolojik desteğin yerini tutmaz.', 'INVICTUS is a skills-practice tool; it doesn\'t diagnose, promise treatment or replace professional psychological support.')}</p>
     </div>
-  );
-}
-
-function Ring({ v, size = 64 }: { v: number; size?: number }) {
-  const r = size / 2 - 5, c = 2 * Math.PI * r, p = Math.max(0, Math.min(1, v));
-  return (
-    <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="ring" aria-hidden>
-      <circle cx={size / 2} cy={size / 2} r={r} stroke="var(--p3)" strokeWidth="6" fill="none" />
-      {p > 0 && <circle cx={size / 2} cy={size / 2} r={r} stroke="var(--teal)" strokeWidth="6" fill="none" strokeLinecap="round" strokeDasharray={`${c * p} ${c}`} transform={`rotate(-90 ${size / 2} ${size / 2})`} />}
-    </svg>
   );
 }
 

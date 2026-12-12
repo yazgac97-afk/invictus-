@@ -5,6 +5,7 @@ import { t, fmtDate } from '../core/i18n';
 import { parts, useRoute } from '../core/router';
 import { calibrate, MIN_N_FOR_SCORE } from '../engines/calibration';
 import { ask, aiReady, AIError } from '../core/ai';
+import { Formula } from '../ui/Formula';
 import { Btn, Card, Chip, Note, Slider, DraftArea, Tabs, crisisCheck, openCrisis, toast, MD } from '../ui/kit';
 
 const blank = (): Experiment => ({ id: uid(), ts: Date.now(), hypothesis: '', probability: 70, action: '', observable: '', unknown: '' });
@@ -113,14 +114,18 @@ function Dashboard() {
   const resolved = s.experiments.filter((e) => e.outcome);
   const count = (v: Experiment['valence']) => resolved.filter((e) => e.valence === v).length;
   const W = 260, H = 260, P = 30;
+  const diff = c.meanPredicted == null || c.observedRate == null ? null : Math.round((c.meanPredicted - c.observedRate) * 100);
+  const [flt, setFlt] = useState<'all' | 'occurred' | 'not' | 'unclear'>('all');
+  const rows = resolved.filter((e) => flt === 'all' || e.outcome === flt);
   return (
     <div className="col">
-      <div className="grid">
-        <Card><h3>{t('Olumsuz sonuç beklentisi', 'Negative-outcome expectation')}</h3><p style={{ fontSize: '1.6em', margin: 0 }}>{c.meanPredicted == null ? '—' : Math.round(c.meanPredicted * 100) + '%'}</p><span className="dim small">{t('Çözümlenmiş deneylerde ortalama tahmin', 'Mean forecast across resolved experiments')}</span></Card>
-        <Card><h3>{t('Gözlemlenen oran', 'Observed rate')}</h3><p style={{ fontSize: '1.6em', margin: 0 }}>{c.observedRate == null ? '—' : Math.round(c.observedRate * 100) + '%'}</p><span className="dim small">{t('Korkulan sonucun gerçekleştiği oran', 'Rate at which the feared outcome occurred')}</span></Card>
-        <Card><h3>{t('Tahmin hatası', 'Prediction error')}</h3><p style={{ fontSize: '1.6em', margin: 0 }}>{c.meanPredicted == null || c.observedRate == null ? '—' : (Math.round((c.meanPredicted - c.observedRate) * 100) > 0 ? '+' : '') + Math.round((c.meanPredicted - c.observedRate) * 100) + ' pp'}</p><span className="dim small">{t('Pozitif = korkunun abarttığı', 'Positive = fear over-estimated')}</span></Card>
-        <Card><h3>{t('Sonuç türleri', 'Outcome types')}</h3><div className="kv"><dt>{t('Olumsuz', 'Negative')}</dt><dd>{count('negative')}</dd><dt>{t('Nötr', 'Neutral')}</dt><dd>{count('neutral')}</dd><dt>{t('Olumlu', 'Positive')}</dt><dd>{count('positive')}</dd><dt>{t('Belirsiz', 'Unclear')}</dt><dd>{count('unclear') + c.unclear}</dd><dt>{t('Korkuya rağmen eylem', 'Acted despite fear')}</dt><dd>{resolved.filter((e) => e.actedDespite).length}</dd></div></Card>
-      </div>
+      <section className="weekpanel calib" aria-label={t('Kalibrasyon özeti', 'Calibration summary')}>
+        <div className="wk"><span className="dim">{t('Ortalama tahmin (olumsuz sonuç)', 'Mean forecast (negative outcome)')}</span><strong>{c.meanPredicted == null ? '—' : Math.round(c.meanPredicted * 100) + '%'}</strong><span className="dim small">n = {c.resolved} {t('evet/hayır deney', 'yes/no experiments')}</span></div>
+        <div className="wk"><span className="dim">{t('Gözlenen oran', 'Observed rate')}</span><strong>{c.observedRate == null ? '—' : Math.round(c.observedRate * 100) + '%'}</strong><span className="dim small">n = {c.resolved} · {t('korkulan sonuç gerçekleşti', 'feared outcome occurred')}</span></div>
+        <div className="wk"><span className="dim">{t('Fark (tahmin − gözlenen)', 'Difference (forecast − observed)')}</span><strong>{diff == null ? '—' : (diff > 0 ? '+' : '') + diff + ' ' + t('puan', 'pts')}</strong><span className="dim small">n = {c.resolved} · {t('pozitif = korku olasılığı abarttı', 'positive = fear over-estimated')}</span></div>
+        <div className="wk"><span className="dim">{t('Durum', 'Status')}</span><strong>{Math.min(c.resolved, MIN_N_FOR_SCORE)} / {MIN_N_FOR_SCORE}</strong><span className="dim small">{c.enough ? t('Grafik ve Brier skoru hazır', 'Chart and Brier score ready') : t('çözümlenmiş deney (grafik için)', 'resolved experiments (for the chart)')}{c.unclear ? ` · ${c.unclear} ${t('belirsiz hesaba katılmaz', 'unclear not counted')}` : ''}</span></div>
+      </section>
+      <div className="row small dim" style={{ marginTop: -6 }}>{t('Sonuç türleri', 'Outcome types')}: {t('olumsuz', 'negative')} {count('negative')} · {t('nötr', 'neutral')} {count('neutral')} · {t('olumlu', 'positive')} {count('positive')} · {t('belirsiz', 'unclear')} {count('unclear')} · {t('korkuya rağmen eylem', 'acted despite fear')} {resolved.filter((e) => e.actedDespite).length}</div>
       <Card>
         <h3>{t('Olasılık kalibrasyonu', 'Probability calibration')}</h3>
         {!c.enough ? <Note kind="warn">{t(`Kalibrasyon grafiği ve Brier skoru için en az ${MIN_N_FOR_SCORE} çözümlenmiş (evet/hayır) deney gerekir. Şu an: ${c.resolved}. Küçük örneklemden kesin sonuç çıkarma.`, `Calibration chart and Brier score need at least ${MIN_N_FOR_SCORE} resolved (yes/no) experiments. Now: ${c.resolved}. Don't draw firm conclusions from small samples.`)}</Note> : (
@@ -132,13 +137,14 @@ function Dashboard() {
               <text x={W / 2} y={H - 6} fontSize="10" textAnchor="middle" fill="var(--tx3)">{t('tahmin edilen', 'predicted')}</text>
               <text x={10} y={H / 2} fontSize="10" fill="var(--tx3)" transform={`rotate(-90 10 ${H / 2})`} textAnchor="middle">{t('gözlenen', 'observed')}</text>
             </svg>
-            <div className="grow"><p><strong>Brier: {c.brier!.toFixed(3)}</strong> <span className="dim">(0 = {t('mükemmel', 'perfect')}, 1 = {t('en kötü', 'worst')}; n={c.resolved})</span></p><p className="small muted">{t('Kesikli çizginin altında kalan noktalar, korkunun olasılığı abarttığını gösterir. Bu keşifsel bir göstergedir; tek tek etkileşimlerin anlamını belirlemez. Brier (1950) skoru, olasılık tahminleri ile 0/1 sonuçlar arasındaki ortalama kare farktır.', 'Points below the dashed line show fear over-estimating probability. This is exploratory and doesn\'t decide the meaning of single interactions. The Brier (1950) score is the mean squared difference between probability forecasts and 0/1 outcomes.')}</p></div>
+            <div className="grow"><details className="calc"><summary>{t('Hesap ayrıntıları', 'How it is calculated')}</summary><Formula tex={String.raw`\mathrm{BS} = \frac{1}{N}\sum_{i=1}^{N}\left(p_i - o_i\right)^2,\quad p_i\in[0,1],\ o_i\in\{0,1\}`} label="Brier score" /><Formula tex={String.raw`\text{Fark} = \bar p - \bar o`} /><p className="dim small">{t('Yalnızca evet/hayır ile çözülen deneyler kullanılır; 100% tahmini son aralığa (80–100%) dahildir; boş aralıklar için nokta çizilmez.', 'Only yes/no-resolved experiments are used; a 100% forecast falls in the last bin (80–100%); empty bins draw no point.')}</p></details><p><strong>Brier: {c.brier!.toFixed(3)}</strong> <span className="dim">(0 = {t('mükemmel', 'perfect')}, 1 = {t('en kötü', 'worst')}; n={c.resolved})</span></p><p className="small muted">{t('Kesikli çizginin altında kalan noktalar, korkunun olasılığı abarttığını gösterir. Bu keşifsel bir göstergedir; tek tek etkileşimlerin anlamını belirlemez. Brier (1950) skoru, olasılık tahminleri ile 0/1 sonuçlar arasındaki ortalama kare farktır.', 'Points below the dashed line show fear over-estimating probability. This is exploratory and doesn\'t decide the meaning of single interactions. The Brier (1950) score is the mean squared difference between probability forecasts and 0/1 outcomes.')}</p></div>
           </div>
         )}
       </Card>
       <Card>
         <h3>{t('Tahmin ve gözlem', 'Predicted vs observed')}</h3>
-        {resolved.length === 0 ? <p className="muted">—</p> : <table className="t"><thead><tr><th>{t('Hipotez', 'Hypothesis')}</th><th>p</th><th>{t('Sonuç', 'Outcome')}</th><th>{t('Güven önce→sonra', 'Confidence before→after')}</th><th>{t('Ders', 'Lesson')}</th></tr></thead><tbody>{resolved.map((e) => <tr key={e.id}><td>{e.hypothesis}</td><td>{e.probability}%</td><td>{e.outcome === 'occurred' ? t('oldu', 'yes') : e.outcome === 'not' ? t('olmadı', 'no') : '?'}</td><td>{e.confidenceBefore ?? '—'}→{e.confidenceAfter ?? '—'}</td><td>{e.lessons}</td></tr>)}</tbody></table>}
+        <div className="row" style={{ marginBottom: 8 }}>{([['all', 'Tümü', 'All'], ['occurred', 'Oldu', 'Occurred'], ['not', 'Olmadı', 'Did not occur'], ['unclear', 'Belirsiz', 'Unclear']] as const).map(([k, a, b]) => <Chip key={k} on={flt === k} onClick={() => setFlt(k)}>{t(a, b)}</Chip>)}</div>
+        {rows.length === 0 ? <p className="muted">{t('Bu filtrede deney yok.', 'No experiments for this filter.')}</p> : <table className="t"><thead><tr><th>{t('Hipotez', 'Hypothesis')}</th><th>p</th><th>{t('Sonuç', 'Outcome')}</th><th>{t('Güven önce→sonra', 'Confidence before→after')}</th><th>{t('Ders', 'Lesson')}</th></tr></thead><tbody>{rows.map((e) => <tr key={e.id}><td>{e.hypothesis}</td><td>{e.probability}%</td><td>{e.outcome === 'occurred' ? t('oldu', 'yes') : e.outcome === 'not' ? t('olmadı', 'no') : '?'}</td><td>{e.confidenceBefore ?? '—'}→{e.confidenceAfter ?? '—'}</td><td>{e.lessons}</td></tr>)}</tbody></table>}
       </Card>
     </div>
   );
