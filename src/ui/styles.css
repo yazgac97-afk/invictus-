@@ -407,3 +407,8 @@ table td, .tnum { font-variant-numeric: tabular-nums; }
 .calc summary { cursor: pointer; color: var(--acc); font-size: .9em; margin-bottom: 6px; } .weekpanel.calib { margin-bottom: 8px; }
 .aihead { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; color: var(--ai); }
 @media (max-width: 699px) { table.t { display: block; max-width: 100%; overflow-x: auto; } }
+
+/* Library (Kitaplar) */
+.bookp { line-height: 1.65; margin: 0 0 12px; }
+.bookcard { cursor: pointer; }
+.bookcard.on { border-color: color-mix(in srgb, var(--teal) 50%, var(--bd)); }

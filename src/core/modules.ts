@@ -1,7 +1,7 @@
 import type { ComponentType } from 'react';
 import {
   Sun, LifeBuoy, Bot, Scale, Users, HeartHandshake, TrendingUp, FlaskConical, Gamepad2, GraduationCap, Smile, NotebookPen, Network, BarChart3, Settings as SettingsIcon,
-  Target, MessagesSquare, Eye, RefreshCw, Shield, CalendarRange, Search, Mic, BookOpen, CalendarCheck, HeartCrack, ClipboardCheck, Dumbbell,
+  Target, MessagesSquare, Eye, RefreshCw, Shield, CalendarRange, Search, Mic, BookOpen, CalendarCheck, HeartCrack, ClipboardCheck, Dumbbell, Library,
 } from 'lucide-react';
 
 /** Navigation + module metadata (no screen components here, so hubs can import it without cycles). */
@@ -59,6 +59,7 @@ export const MODULES: ModuleDef[] = [
   { path: 'academy', label: ['Akademi', 'Academy'], icon: GraduationCap, section: 'learn', minutes: 15, explain: ['Mekanizmaları anlamak için etkileşimli dersler.', 'Interactive lessons to understand the mechanisms.'], related: ['judgment-fear', 'avoidance'] },
   { path: 'map', label: ['Bilgi haritası', 'Knowledge Map'], icon: Network, section: 'learn', explain: ['Kavram grafiği, kişisel korku haritası ve çalışma alanları profili.', 'Concept graph, personal fear map and focus-area profile.'], related: ['rejection-fear'] },
   { path: 'research', label: ['Araştırma', 'Research'], icon: Search, section: 'learn', explain: ['PubMed ve isteğe bağlı AI web araştırması; kaynak uydurulmaz.', 'PubMed and optional AI web research; sources are never invented.'], related: [] },
+  { path: 'library', label: ['Kitaplar', 'Books'], icon: Library, section: 'learn', minutes: 15, explain: ['Korkuyu yenmek için yüklediğin kitaplar, bölüm bölüm kendi sözcüklerimizle: özet, alıştırmalar, kartlar ve test.', 'The books you uploaded for overcoming fear, chapter by chapter in our own words: summary, exercises, cards and quiz.'], related: ['exposure', 'self-compassion', 'values', 'safety-behaviours'] },
   // progress
   { path: 'analytics', label: ['Analiz', 'Analytics'], icon: BarChart3, section: 'progress', explain: ['Baskısız, dürüst grafikler; korelasyon nedensellik değildir.', 'Pressure-free, honest charts; correlation is not causation.'], related: ['calibration'] },
   { path: 'weekly', label: ['Haftalık rapor', 'Weekly review'], icon: CalendarCheck, section: 'progress', explain: ['İlerleme ve zorlanmaları dürüstçe gösteren haftalık rapor.', 'A weekly report showing progress and struggles honestly.'], related: [] },

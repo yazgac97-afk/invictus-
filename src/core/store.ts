@@ -58,6 +58,8 @@ export interface AssertLog extends Base { situation: string; choice?: string; ow
 export interface ProfileRating { ts: number; v: number }
 export interface ConceptLink { from: string; to: string; status: 'suggested' | 'accepted' | 'rejected'; by: 'system' | 'ai' | 'user'; reason?: string }
 export interface ManualProposal { id: string; ts: number; section: string; text: string }
+/** Library ('Kitaplar'): per-book reading progress. Quiz answers keyed "<chapter>:<index>". */
+export interface BookProgress { read: number[]; quiz: Record<string, boolean>; lastN?: number; ts?: number }
 
 export interface Settings {
   lang: Lang; theme: ThemeId; font: 'inter' | 'geist' | 'plex' | 'manrope'; fontSize: number; dayMode: DayMode;
@@ -87,6 +89,7 @@ export interface State {
   drafts: Record<string, string>; voice: VoiceLog[]; calm: CalmLog[]; attention: AttentionLog[]; assert: AssertLog[];
   last: { route: string; label: string; ts: number } | null; fearMapExtra: string[];
   chartNotes: { chart: string; day: string; text: string }[]; layouts: Record<string, Partial<Settings>>;
+  books: Record<string, BookProgress>;
 }
 
 export const SCHEMA_VERSION = 1;
@@ -127,7 +130,7 @@ export function defaultState(lang: Lang = 'tr'): State {
     exposures: [], experiments: [], missions: [], ruminations: [], activities: [], values: [], customValues: [],
     profile: {}, conceptLinks: [], conceptNotes: {}, notes: [], highlights: [], flashcards: [], games: [], lessons: {},
     aiChats: [], aiLog: [], aiFacts: [], weekly: [], manual: { sections: {}, pending: [] },
-    dayZero: { done: false, step: 0, chain: {} }, drafts: {}, voice: [], calm: [], attention: [], assert: [], last: null, fearMapExtra: [], chartNotes: [], layouts: {},
+    dayZero: { done: false, step: 0, chain: {} }, drafts: {}, voice: [], calm: [], attention: [], assert: [], last: null, fearMapExtra: [], chartNotes: [], layouts: {}, books: {},
   };
 }
 
@@ -147,6 +150,9 @@ export function migrate(raw: any): State {
   out.manual = { ...d.manual, ...(raw.manual || {}) };
   out.dayZero = { ...d.dayZero, ...(raw.dayZero || {}) };
   if (!out.layouts || typeof out.layouts !== 'object') out.layouts = {};
+  // Library progress (added with the book module); keep whatever exists, repair bad shapes.
+  if (!out.books || typeof out.books !== 'object' || Array.isArray(out.books)) out.books = {};
+  for (const [k, v] of Object.entries(out.books)) { const b: any = v; if (!b || typeof b !== 'object') { delete out.books[k]; continue; } if (!Array.isArray(b.read)) b.read = []; if (!b.quiz || typeof b.quiz !== 'object') b.quiz = {}; }
   for (const [k, v] of Object.entries(d)) if (Array.isArray(v) && !Array.isArray(out[k])) out[k] = [];
   out.v = SCHEMA_VERSION;
   return out as State;

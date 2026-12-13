@@ -44,12 +44,15 @@ import Program from './screens/Program';
 import Research from './screens/Research';
 import Settings from './screens/Settings';
 import Voice from './screens/Voice';
+import Library from './screens/Library';
+import { BOOKS, chaptersOf } from './content/books';
 
 const SCREENS: Record<string, ComponentType> = {
   '': Today, train: Train, checkin: Checkin, 'day-zero': DayZero, calm: Calm, coach: Coach, critic: Critic, dialogue: Dialogue, sim: Sim,
   approach: Approach, 'lab/rejection': RejectionLab, exposure: Exposure, missions: Missions, experiments: Experiments, attention: Attention,
   rumination: Rumination, confidence: Confidence, happiness: Happiness, games: Games, academy: Academy, journal: Journal, manual: Manual,
   weekly: Weekly, map: KnowledgeMap, analytics: Analytics, program: Program, research: Research, settings: Settings, voice: Voice,
+  library: Library,
 };
 type RouteDef = ModuleDef;
 const FONTS: Record<string, string> = { inter: "'Inter Variable'", geist: "'Geist Variable'", plex: "'IBM Plex Sans'", manrope: "'Manrope Variable'" };
@@ -275,6 +278,7 @@ function Palette({ onClose }: { onClose: () => void }) {
       ...LESSONS.map((l) => ({ label: tx(l.title), sub: t('Ders', 'Lesson'), to: '/academy/' + l.id })),
       ...MISSIONS.map((m) => ({ label: tx(m.title), sub: t('Görev', 'Mission'), to: '/missions?id=' + m.id })),
       ...CONCEPTS.map((c) => ({ label: tx(c.name), sub: t('Kavram', 'Concept'), to: '/map?c=' + c.id })),
+      ...BOOKS.flatMap((b) => [{ label: b.title, sub: t('Kitap', 'Book'), to: '/library/' + b.id }, ...chaptersOf(b.id).map((c) => ({ label: `${t(c.t[0], c.t[1])} — ${b.title}`, sub: t('Kitap bölümü', 'Book chapter'), to: `/library/${b.id}/${c.n}` }))]),
       ...S().notes.map((n) => ({ label: n.title, sub: t('Not', 'Note'), to: '/journal?id=' + n.id })),
     ] as { label: string; sub: string; to: string; run?: () => void }[];
   }, []);

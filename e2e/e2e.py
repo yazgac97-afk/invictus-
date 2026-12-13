@@ -1,6 +1,6 @@
 import asyncio, sys, json
 from playwright.async_api import async_playwright
-ROUTES = ['/', '/train', '/checkin', '/day-zero', '/calm', '/coach', '/critic', '/dialogue', '/sim', '/approach', '/lab/rejection', '/exposure', '/missions', '/experiments', '/attention', '/rumination', '/confidence', '/happiness', '/games', '/games/fact-story', '/games/alt-explanations', '/games/silence', '/games/attention-switch', '/games/calibration', '/academy', '/academy/social-anxiety-model', '/journal', '/map', '/map?tab=fear', '/map?tab=profile', '/analytics', '/program', '/weekly', '/manual', '/research', '/voice', '/settings', '/settings?tab=ai', '/settings?tab=privacy', '/settings?tab=notif', '/settings?tab=about']
+ROUTES = ['/', '/train', '/checkin', '/day-zero', '/calm', '/coach', '/critic', '/dialogue', '/sim', '/approach', '/lab/rejection', '/exposure', '/missions', '/experiments', '/attention', '/rumination', '/confidence', '/happiness', '/games', '/games/fact-story', '/games/alt-explanations', '/games/silence', '/games/attention-switch', '/games/calibration', '/academy', '/academy/social-anxiety-model', '/journal', '/map', '/map?tab=fear', '/map?tab=profile', '/analytics', '/program', '/weekly', '/manual', '/research', '/voice', '/settings', '/settings?tab=ai', '/settings?tab=privacy', '/settings?tab=notif', '/settings?tab=about', '/library', '/library/hope', '/library/hope/1', '/library/neff/19', '/library/shannon/9', '/library/butler/7', '/library/hendriksen/12', '/library/harris/22']
 SIZES = {'cover': (412, 915), 'unfolded': (884, 1000), 'desktop': (1920, 1080)}
 async def main():
     shots = sys.argv[1] if len(sys.argv) > 1 else ''
@@ -31,7 +31,7 @@ async def main():
                 # horizontal overflow check
                 ov = await pg.evaluate("document.querySelector('.content') ? document.querySelector('.content').scrollWidth - document.querySelector('.content').clientWidth : 0")
                 if ov > 4: errs.setdefault(f'{name}{r}', []).append(f'h-overflow {ov}px')
-                if shots and r in ['/', '/train', '/critic', '/sim', '/games/fact-story', '/analytics', '/academy/social-anxiety-model', '/map', '/settings?tab=ai', '/calm', '/exposure', '/experiments', '/journal']:
+                if shots and r in ['/', '/train', '/critic', '/sim', '/games/fact-story', '/analytics', '/academy/social-anxiety-model', '/map', '/settings?tab=ai', '/calm', '/exposure', '/experiments', '/journal', '/library', '/library/shannon/9']:
                     await pg.screenshot(path=f"{shots}/{name}{r.replace('/', '_').replace('?', '_')}.png")
             await ctx.close()
         await b.close()

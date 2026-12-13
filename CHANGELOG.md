@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.3.5 — 2026-12-13
+**New: Books (Kitaplar)** — a library module under *Learn* (`#/library`) built from the six books uploaded for overcoming social fear. Nothing existing was moved or changed; the menu gets one new item at the end of *Learn*.
+- Books: Hope, Heimberg & Turk — *Managing Social Anxiety, Client Workbook* (3rd ed., 13 chapters); Russ Harris — *The Confidence Gap* (25); Neff & Germer — *The Mindful Self-Compassion Workbook* (25); Ellen Hendriksen — *How to Be Yourself* (19); Gillian Butler — *Overcoming Social Anxiety and Shyness Self-Help Course, Part One* (8; the uploaded file is Part One only); Jennifer Shannon — *The Shyness and Social Anxiety Workbook for Teens* (18, comic-panel content included). The second copy of the Hope workbook was a duplicate.
+- 108 chapters, each fully bilingual (TR/EN) and written in our own words — summary, chapter content, fillable exercises (text, list, checklist), flashcards and a true/false quiz. Content is a summary and does not replace the books; crisis content points to 112.
+- Exercises save to the Journal (folder *Kitaplar/Books*, tagged `book:<id>`) after the crisis check; unsaved answers persist as drafts. Chapter cards can be added to spaced repetition (no duplicates). Quiz answers, read marks and "continue where you left off" are kept per book.
+- Each exercise links to the matching existing tool (Exposure, Inner Critic, Experiments, Missions, Journal, Quick Support…). Selected text can be highlighted or turned into notes/cards with the existing selection menu; chapters can be read aloud.
+- Command palette finds books and chapters (Turkish-aware search).
+- Chapters load lazily (one small chunk each), so startup size barely changes.
+
+**Data:** schema unchanged (v1). One additive field `books` (reading progress); migration adds it empty and repairs malformed entries. Existing notes, cards, drafts, PIN and encrypted backups are untouched (tested).
+
+**Tests:** `tests/books.test.ts` (content integrity for every chapter, routes, lazy loading, migration); `e2e/books.py` (save exercise to journal, add cards without duplicates, quiz, mark read, persistence after reload, palette, English, 360 px overflow); library routes added to `e2e/e2e.py`.
+
 ## 0.3.0 — 2026-12-12
 Usability and interface pass based on the 0.2 user guide. Existing data is kept (ids, notes, drafts, PIN/encrypted backups, pins, preferences); see "Data" below.
 
